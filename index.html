@@ -614,6 +614,21 @@
   .av-weeklbl b{color:var(--text)}
   .av-weekprog{font-size:12px;font-weight:700;color:var(--accent2)}
   .av-daystrip{display:flex;gap:7px;overflow-x:auto;padding-bottom:2px}
+  .amv-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:8px}
+  .amv-row:empty{display:none}
+  .amv-was{font-size:12px;color:var(--warn);font-weight:600}
+  .amv-open{background:none;border:1px solid var(--line);color:var(--muted);border-radius:8px;padding:5px 10px;font-size:12.5px;font-weight:600;cursor:pointer}
+  .amv-open:hover{color:var(--text);border-color:var(--accent)}
+  .amv-box{margin-top:10px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--panel2)}
+  .amv-q{font-size:13.5px;margin-bottom:10px}
+  .amv-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+  .amv-day{display:flex;flex-direction:column;align-items:center;gap:1px;padding:7px 2px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--text);cursor:pointer;min-width:0}
+  .amv-day b{font-size:12px}.amv-day span{font-size:15px;font-weight:700}
+  .amv-day em{font-style:normal;font-size:10.5px;color:var(--muted);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .amv-day.cur{opacity:.45;cursor:default}
+  .amv-day.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset}
+  .amv-foot{display:flex;align-items:center;gap:8px;margin-top:10px;flex-wrap:wrap}
+  .amv-msg{flex:1;min-width:160px;font-size:12px;color:var(--muted)}
   .av-arrow{flex:none;width:38px;height:38px;border-radius:9px;background:var(--panel2);border:1px solid var(--line);color:var(--text);font-size:20px;line-height:1;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;transition:border-color .12s,color .12s}
   .av-arrow:hover:not(:disabled){border-color:var(--accent2);color:var(--accent2)}
   .av-arrow:disabled{opacity:.28;cursor:default}
@@ -6017,6 +6032,7 @@ function notifOpenPanel(){
       : n.kind==='ticket' ? `<b>${esc(who)}</b> sent you a message`
       : n.kind==='ticket_reply' ? `<b>${esc(who)}</b> replied to your message`
       : n.kind==='ticket_resolved' ? `<b>${esc(who)}</b> marked your message resolved`
+      : n.kind==='session_moved' ? `<b>${esc(who)}</b> moved a training day`
       : `<b>${esc(who)}</b> mentioned you`;
     return `<div class="notif-row${unread?' unread':''}" data-id="${n.id}"><div class="notif-main">${label}${n.body?`<div class="notif-snip">“${esc(n.body)}”</div>`:''}<div class="notif-when">${relTime(n.created_at)}</div></div>${unread?'<span class="notif-dot"></span>':''}</div>`;
   }).join(''):'<div class="notif-empty">No notifications yet.</div>';
@@ -6041,6 +6057,13 @@ function notifGoto(n){
   const coach=!!(me_&&me_.role==='coach');
   if(String(n.kind||'').indexOf('ticket')===0){ tkKind='bug'; openTicketModal(); return; }
   if(n.kind==='announcement'){ if(coach){ conState.tab='hub'; coachGo('console'); } else athGo('home'); return; }
+  if(n.kind==='session_moved'){ if(!coach) return;   // open Coach View on that athlete, on the day it landed
+    sb.from('sessions').select('id,session_date,athlete_id').eq('id', n.message_id).maybeSingle().then(({data})=>{
+      const aid=(data&&data.athlete_id)||n.actor_id; if(!aid) return;
+      coachState.subject='athlete'; coachState.selected=aid;
+      cw = data ? { athId:aid, selDate:data.session_date, selSess:data.id } : null;
+      coachGo('coach'); });
+    return; }
   const cid=n.conversation_id; if(!cid) return;
   if(coach){ conState.tab='hub'; hubState.convId=cid; coachGo('console'); }
   else if(athState.screen==='home' && athChat.convs.find(c=>c.id===cid)){ athChatSelect(cid); }
@@ -9267,6 +9290,70 @@ function athWkNav(mon){
     <button class="av-arrow sm" onclick="renderAthlete('${athWkShift(mon,1)}')" title="Next week" aria-label="Next week">›</button>
   </span>`;
 }
+// ⇄ Athlete moves a training day — Chris 2026-11-04: SAME WEEK ONLY (Mon–Sun), coach gets flagged.
+// The move is remembered in athlete_notes.moved {from,at} (no migration): the coach sees "moved from Tue",
+// the day's coach note still shows, and team edits still find this copy (propagateTeamEdit / cwTeamSync).
+let _amv=null;   // { sessId, from, title, wk:[iso×7], byDate:{iso:[titles]} }
+function amvHtml(session, wkIso, byDate, hasLogs){
+  if(hasLogs) return '';
+  _amv={ sessId:session.id, from:session.session_date, title:session.title||'Training', wk:wkIso,
+    byDate:Object.fromEntries(wkIso.map(d=>[d,(byDate[d]||[]).filter(x=>x.id!==session.id).map(x=>x.title||'Training')])) };
+  return `<button class="amv-open" onclick="amvToggle()" title="Life got in the way? Move this session to another day this week">⇄ Move this day</button>`;
+}
+window.amvToggle=()=>{
+  const host=document.getElementById('amvUI'); if(!host || !_amv) return;
+  if(host.innerHTML){ host.innerHTML=''; return; }
+  const chips=_amv.wk.map((d,i)=>{ const dt=new Date(d+'T00:00:00'), cur=(d===_amv.from), other=_amv.byDate[d]||[];
+    return `<button class="amv-day${cur?' cur':''}" ${cur?'disabled':`onclick="amvPick('${d}')"`} data-d="${d}">
+      <b>${DOW[i]}</b><span>${dt.getDate()}</span><em>${cur?'now':(other.length?esc(shortTitle(other[0])):'Rest')}</em></button>`; }).join('');
+  host.innerHTML=`<div class="amv-box">
+    <div class="amv-q">Move <b>${esc(_amv.title)}</b> from ${esc(DOW[_amv.wk.indexOf(_amv.from)])} to which day?</div>
+    <div class="amv-days">${chips}</div>
+    <div class="amv-foot"><span class="amv-msg" id="amvMsg">Your coach gets a heads-up. Moves stay inside this week.</span>
+      <button class="btn ghost" onclick="amvToggle()">Cancel</button><button class="btn" id="amvGo" disabled onclick="amvGo()">Move</button></div>
+  </div>`;
+};
+window.amvPick=(d)=>{ if(!_amv) return; _amv.to=d;
+  document.querySelectorAll('#amvUI .amv-day').forEach(b=>b.classList.toggle('on', b.dataset.d===d));
+  const go=document.getElementById('amvGo'); if(go){ go.disabled=false; go.textContent='Move to '+DOW[_amv.wk.indexOf(d)]; }
+  const m=document.getElementById('amvMsg'); const other=_amv.byDate[d]||[];
+  if(m) m.textContent = other.length ? `You already have “${other[0]}” that day — you’ll see both sessions on ${DOW[_amv.wk.indexOf(d)]}.` : 'Your coach gets a heads-up. Moves stay inside this week.';
+};
+window.amvGo=async()=>{
+  if(!_amv || !_amv.to || !curSession || curSession.id!==_amv.sessId) return;
+  const go=document.getElementById('amvGo'), m=document.getElementById('amvMsg');
+  const fail=(t)=>{ if(m){ m.style.color='var(--bad)'; m.textContent='⚠ '+t; } if(go){ go.disabled=false; go.textContent='Move to '+DOW[_amv.wk.indexOf(_amv.to)]; } };
+  const from=_amv.from, to=_amv.to;
+  if(_amv.wk.indexOf(to)<0) return fail('moves stay inside this week');
+  if(go){ go.disabled=true; go.textContent='Moving…'; }
+  try{
+    if(_aNotesTimer) await athNotesSave();
+    // same rule as the coach mover: once anything is logged, the day stays put
+    const { data: lg } = await sb.from('logged_sets').select('id').eq('session_id', _amv.sessId).limit(1);
+    if(lg && lg.length) return fail('you’ve already logged sets on this day — it stays put');
+    const patch={ session_date:to };
+    if(ANOTES_READY){
+      const N=Object.assign({}, curSession.athlete_notes||{});
+      const orig=(N.moved&&N.moved.from)||from;              // moved twice → remember where the COACH put it
+      if(orig===to) delete N.moved; else N.moved={ from:orig, at:new Date().toISOString() };
+      patch.athlete_notes=N;
+    }
+    const { data, error } = await sb.from('sessions').update(patch).eq('id', _amv.sessId).eq('athlete_id', me_.id).select('id');
+    if(error) throw error;
+    if(!(data||[]).length) return fail('couldn’t move it (no permission) — ask your coach');
+    if(patch.athlete_notes) curSession.athlete_notes=patch.athlete_notes;
+    const lbl=d=>DOW[_amv.wk.indexOf(d)]+' '+new Date(d+'T00:00:00').getDate();
+    if(NOTIF_READY){
+      try{ const cr=await sb.from('profiles').select('id').eq('role','coach').eq('gym_id', me_.gym_id);
+        const rows=(cr.data||[]).filter(c=>c.id!==me_.id).map(c=>({ gym_id:me_.gym_id, recipient_id:c.id, actor_id:me_.id, kind:'session_moved', message_id:_amv.sessId, body:(lbl(from)+' → '+lbl(to)+' · '+_amv.title).slice(0,120) }));
+        if(rows.length) await sb.from('notifications').insert(rows); }catch(e){}
+    }
+    athSelSess=_amv.sessId; athSelDate=null;
+    toast('Moved to '+fmtDate(to)+' — your coach has been told.');
+    _amv=null;
+    await renderAthlete(to);
+  }catch(e2){ fail(e2.message||String(e2)); }
+};
 async function renderAthlete(selDate){
   athState.screen='athlete';
   if(_aNotesTimer) await athNotesSave();   // flush any pending note from the session we're leaving (curSession still points at it)
@@ -9465,6 +9552,8 @@ async function renderAthlete(selDate){
         <button class="av-arrow" style="margin-left:auto" ${nextDate?`onclick="renderAthlete('${nextDate}')"`:'disabled'} title="${nextDate?'Next training day — '+esc(fmtDate(nextDate)):'No later training day'}" aria-label="Next training day">›</button>
         <span class="pill">${dayPill}</span>
       </div>
+      <div class="amv-row">${(curSession.athlete_notes&&curSession.athlete_notes.moved)?`<span class="amv-was">⇄ moved from ${esc(fmtDate(curSession.athlete_notes.moved.from))}</span>`:''}${amvHtml(session, wkIso, byDate, logs.length>0)}</div>
+      <div id="amvUI"></div>
       <div id="athBrief"></div>
       ${avTipHtml()}
       <div class="av-fmt">${lgLaySwitch()}${avswSwitch()}</div>
@@ -9494,7 +9583,7 @@ async function renderAthlete(selDate){
   recompute();
   if(_alogRestored){ alogSetStatus('offline'); toast('Restored the entries you’d typed — nothing was lost.'); _alogRestored=false; }
   markAthReviews();
-  athLoadBrief(session.session_date);
+  athLoadBrief((curSession.athlete_notes&&curSession.athlete_notes.moved&&curSession.athlete_notes.moved.from)||session.session_date);   // a moved day keeps the coach note written for it
   loadPainToday().then(repaintPain);
   // remember this day; on a resume, jump back to the exercise they were on
   if(_athResume && _athResume.date===sel){
@@ -13499,8 +13588,9 @@ window.cwTeamTag=async(dIso, repId, t)=>{
 async function cwTeamSync(dIso, rep, tags){
   const teamDay=rep.team_day||crypto.randomUUID();
   // every copy of this day: by team_day, or (a day written before migration 70) by exact title
-  let q=sb.from('sessions').select('id,athlete_id,status,team_custom').in('athlete_id', cw.athIds).eq('session_date', dIso);
-  q = rep.team_day ? q.eq('team_day', rep.team_day) : q.eq('title', rep.title||'Training');
+  // (by team_day the date isn't needed — that also catches a copy the athlete moved to another day)
+  let q=sb.from('sessions').select('id,athlete_id,status,team_custom').in('athlete_id', cw.athIds);
+  q = rep.team_day ? q.eq('team_day', rep.team_day) : q.eq('session_date', dIso).eq('title', rep.title||'Training');
   const { data: copies } = await q;
   const list=(copies||[]).filter(s=>!(cw.ownIds&&cw.ownIds.has(s.athlete_id))), ids=list.map(s=>s.id);   // own program: never re-tagged, never deleted
   const logged=new Set();
@@ -16749,6 +16839,15 @@ async function replaceSessionStructure(targetId, sourceFull, reprice){
     const de=await sb.from('prescribed_exercises').delete().eq('session_id', targetId); if(de.error) throw de.error; }
   await writeExercisesInto(targetId, sourceFull, reprice);
 }
+// an athlete's copy of a team day that they moved to another day of the same week (athlete_notes.moved.from)
+async function amvFindMoved(aid, date, teamDay, title){
+  if(!ANOTES_READY) return null;
+  const m=mondayOfDate(new Date(date+'T00:00:00')), lo=iso(m), hi=(()=>{ const d=new Date(m); d.setDate(d.getDate()+6); return iso(d); })();
+  const { data } = await sb.from('sessions').select('id,title,session_date,athlete_notes'+(TC_READY?',team_custom':'')+(TD_READY?',team_day':''))
+    .eq('athlete_id', aid).gte('session_date', lo).lte('session_date', hi).neq('session_date', date);
+  return (data||[]).find(r=>r.athlete_notes && r.athlete_notes.moved && r.athlete_notes.moved.from===date
+    && ((teamDay && r.team_day===teamDay) || (!r.team_day && (r.title||'').toLowerCase()===(title||'').toLowerCase()))) || null;
+}
 // push a just-edited team session to every other team athlete (overwrite everyone; future/unlogged only)
 async function propagateTeamEdit(ctx){
   const src=(await sb.from('sessions').select(SESSION_SELECT).eq('id', ctx.repSessId).single()).data;
@@ -16768,6 +16867,9 @@ async function propagateTeamEdit(ctx){
     // session is on that date" — that used to overwrite an athlete's own differently-titled day.
     let target=(matches||[]).find(m=>ctx.teamDay && m.team_day===ctx.teamDay)
             || (matches||[]).find(m=>!m.team_day && (m.title||'').toLowerCase()===(ctx.title||'').toLowerCase());   // an older copy adopts the id
+    // the athlete MOVED their copy to another day this week (⇄ Move this day) → edit it where it is now,
+    // never clone a second copy back onto the original date
+    if(!target){ const mv=await amvFindMoved(aid, ctx.date, ctx.teamDay, ctx.title); if(mv) target=mv; }
     if(target && target.team_custom){ custom.push(aid); continue; }       // changed just for this athlete → keep it
     // % sets priced off THIS athlete's maxes — never the athlete whose copy was opened
     const { data: mx } = await sb.from('maxes').select('lift,kg').eq('athlete_id', aid);
@@ -17158,6 +17260,7 @@ function paintEditor(){
     <div class="cv-hd">
       <input id="edTitle" data-f="title" value="${esc(s.title||'')}" placeholder="Session title">
       <span class="sub" style="white-space:nowrap">${esc(fmtDate(s.session_date))}</span>
+      ${(s.athlete_notes&&s.athlete_notes.moved)?`<span class="pill" style="color:var(--warn);border-color:var(--warn)" title="The athlete moved this session themselves">⇄ athlete moved from ${esc(fmtDate(s.athlete_notes.moved.from))}</span>`:''}
       <span class="pill ${draft?'st-draft':'st-pub'}">${draft?'DRAFT — athlete can&#39;t see it':'● PUBLISHED'}</span>
       <span class="cv-hdstats" id="edTiles">${sessionTiles()}</span>
       <span style="margin-left:auto;display:inline-flex;gap:9px;align-items:center">
