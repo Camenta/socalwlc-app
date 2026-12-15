@@ -4273,7 +4273,7 @@ function bpRefineCircle(fr,cx,cy,rGuess,searchR){
 // big, central, well-supported circle (the working plate vs small background plates).
 function bpAutoDetect(fr){
   const w=fr.w, h=fr.h, g=fr.gray;
-  const rMin=Math.round(w*0.075), rMax=Math.round(w*0.22);   // raise the floor: exclude tiny change plates / the hub / collar
+  const rMin=Math.round(w*0.075), rMax=Math.round(w*0.33);   // raise the floor: exclude tiny change plates / the hub / collar; ceiling fits close-filmed plates
   // mean interior brightness minus mean frame brightness → a big black bumper is DARKER inside than a bright yellow change plate
   let fsum=0; for(let i=0;i<g.length;i++) fsum+=g[i]; const fmean=fsum/g.length||1;
   const interiorDark=(x,y,r)=>{ let s=0,n=0; const rr=r*0.5;
@@ -4292,8 +4292,28 @@ function bpAutoDetect(fr){
     const rank=c.score*(0.5+0.7*central)*(0.4+1.1*size)*(0.6+0.8*dark);   // size + dark interior dominate; central refines
     if(rank>bs){ bs=rank; best=c; }
   }
-  if(!best||best.score<0.05) return cands[0]&&cands[0].score>=0.05?cands[0]:null;
-  return best;
+  if(!best||best.score<0.05) return bpRimUp(fr, cands[0]&&cands[0].score>=0.05?cands[0]:null);
+  return bpRimUp(fr,best);
+}
+// A plate shows several concentric rings (hub, insert, rim) and the strongest circle is
+// often the hub. The 45 cm scale needs the OUTER rim, or every m/s comes out 1.5-2.5x too
+// high. Score radial edge support on rings around the detected centre and step out to the
+// outermost ring that is still a strong, complete circle.
+function bpRingSupport(fr,cx,cy,r){ const g=fr.gray,w=fr.w,h=fr.h; let n=0,k=0;
+  for(let a=0;a<96;a++){ const th=a/96*6.283185, ux=Math.cos(th), uy=Math.sin(th);
+    const x0=Math.round(cx+r*ux), y0=Math.round(cy+r*uy); if(x0<2||y0<2||x0>w-3||y0>h-3) continue; n++;
+    for(let dr=-1;dr<=1;dr++){ const x=Math.round(cx+(r+dr)*ux), y=Math.round(cy+(r+dr)*uy);
+      const gr=bpGrad(g,w,x,y), m=Math.hypot(gr.gx,gr.gy); if(m<BP_EDGE_MIN) continue;
+      if(Math.abs(gr.gx*ux+gr.gy*uy)/m>0.8){ k++; break; } } }
+  return n>=48?k/n:0; }
+function bpRimUp(fr,c){
+  if(!c) return c;
+  const rHi=Math.min(c.r*3.2, Math.max(fr.w,fr.h)*0.45);
+  const prof=[]; for(let r=Math.round(c.r*1.3); r<=rHi; r++) prof.push([r,bpRingSupport(fr,c.x,c.y,r)]);
+  let best=null;
+  for(let i=1;i<prof.length-1;i++){ const r=prof[i][0], s=prof[i][1]; if(s>=0.6 && s>=prof[i-1][1] && s>=prof[i+1][1]) best={r,s}; }
+  if(!best) return c;
+  return { x:c.x, y:c.y, r:best.r, score:Math.max(c.score,best.s*0.5), hubR:c.r };
 }
 // Refine + commit a seed at a clicked/auto point: locks the plate circle, sets seed + radius.
 function bpSeedAt(fr,px,py,rGuess){
@@ -4725,7 +4745,7 @@ async function bpPersistTrack(){
    still saves, flagged `_needsEye`, so the coach is never silently handed a bad path. */
 // ~15-20s of work per clip, so cap the batch: the rest get picked up next time Home
 // loads rather than grinding for minutes. Never silently truncate — say what's left.
-const PRE_MAXW=480, PRE_STEP=2, PRE_MIN_LOCK=0.75, PRE_MAX_FRAMES=200, PRE_BATCH=6, PRE_MIN_AGREE=0.5;
+const PRE_MAXW=480, PRE_STEP=1, PRE_MIN_LOCK=0.75, PRE_MAX_FRAMES=1200, PRE_VERSION=2, PRE_BATCH=6, PRE_MIN_AGREE=0.5;
 let bpPreState={ running:false, cancel:false, done:0, flagged:0, total:0 };
 function bpPreGrab(v,cv,cx,w,h){
   cx.drawImage(v,0,0,w,h);
@@ -4738,6 +4758,27 @@ function bpPreSeek(v,t){ return new Promise(res=>{ let done=false;
   const h=()=>{ if(done) return; done=true; v.removeEventListener('seeked',h); res(); };
   v.addEventListener('seeked',h); v.currentTime=t; setTimeout(h,1200); }); }
 // track a clip end-to-end from a URL; resolves {points,scale,lockRate,w,h,seedR} or {error}
+// v2: seed from frames across the WHOLE clip (lifters walk up late, sets have several reps),
+// track forward and backward from the seed at full frame rate, and when the plate is lost
+// re-search the whole frame for a plate of the known size instead of giving up. Frames
+// with no detection stay gaps: no coasted (invented) positions are saved.
+// 5-frame median + mean, split at gaps (the v2 tracker runs at 30 fps and leaves gaps where
+// it lost the plate; smoothing must never blend positions across a lost stretch).
+function bpSmoothPath5(pts){
+  if(!pts||pts.length<5) return pts;
+  // split at gaps so smoothing never blends positions across a lost stretch
+  const out=[]; let seg=[];
+  const flush=()=>{ const n=seg.length; if(!n) return;
+    const med=a=>a.map((_,i)=>{ const w=a.slice(Math.max(0,i-2),Math.min(n,i+3)).sort((p,q)=>p-q); return w[w.length>>1]; });
+    const avg=a=>a.map((_,i)=>{ let s=0,c=0; for(let k=Math.max(0,i-2);k<=Math.min(n-1,i+2);k++){ s+=a[k]; c++; } return s/c; });
+    const X=avg(med(seg.map(p=>p.x))), Y=avg(med(seg.map(p=>p.y)));
+    seg.forEach((p,i)=>out.push({t:p.t,x:X[i],y:Y[i]})); seg=[]; };
+  for(let i=0;i<pts.length;i++){ if(seg.length && pts[i].t-seg[seg.length-1].t>0.1) flush(); seg.push(pts[i]); }
+  flush(); return out;
+}
+function bpFindPlate(fr,r0){
+  const cs=bpHoughCircle(fr,{x0:0,y0:0,x1:fr.w-1,y1:fr.h-1},r0*0.85,r0*1.15,null,4);
+  if(!cs||!cs.length) return null; const b=cs[0]; return b.score>=BP_CIRC_MIN+0.06?b:null; }
 async function bpPreTrack(url){
   const v=document.createElement('video');
   v.crossOrigin='anonymous'; v.playsInline=true; v.muted=true; v.preload='auto'; v.src=url;
@@ -4749,96 +4790,103 @@ async function bpPreTrack(url){
   const cv=document.createElement('canvas'); cv.width=w; cv.height=h;
   const cx=cv.getContext('2d',{willReadFrequently:true});
   const dur=v.duration||0; if(!dur||!isFinite(dur)) return {error:'duration'};
-  // SEED ELECTION. Detecting on one early frame is unreliable: on a long clip the
-  // lifter is still walking up at 2% in, and a single frame can lock onto noise.
-  // Detect on several frames across the approach and take the biggest cluster that
-  // AGREES on plate radius — the plate doesn't change size, so agreement is the
-  // strongest correctness signal we have. Frames that disagree are evidence of a
-  // bad detector run, and that disagreement is carried out as seedAgree.
+  // SEED ELECTION across the whole clip. The plate doesn't change size, so the radius
+  // the most frames agree on (weighted by edge support) is the plate.
   const cands=[];
-  for(const f of [0.02,0.08,0.15,0.25,0.35,0.45]){
-    const t=Math.min(dur-0.05, Math.max(0.12, dur*f));
+  for(let f=0.03; f<0.97; f+=0.08){
+    const t=Math.min(dur-0.05, Math.max(0.1, dur*f));
     await bpPreSeek(v,t);
-    const fx=bpPreGrab(v,cv,cx,w,h);
-    if(fx.error) return {error:fx.error};
+    const fx=bpPreGrab(v,cv,cx,w,h); if(fx.error) return {error:fx.error};
     const d=bpAutoDetect(fx);
     if(d && d.r>0) cands.push({t, x:d.x, y:d.y, r:d.r, score:d.score||0});
   }
   if(!cands.length) return {error:'no-plate'};
-  // cluster on radius (±15%), best cluster = most members, tie-break on summed score
   let best=null;
   for(const c of cands){
-    const grp=cands.filter(o=>Math.abs(o.r-c.r)/c.r<=0.15);
+    const grp=cands.filter(o=>Math.abs(o.r-c.r)/c.r<=0.12);
     const sum=grp.reduce((a,o)=>a+o.score,0);
-    if(!best || grp.length>best.grp.length || (grp.length===best.grp.length && sum>best.sum)) best={grp,sum,c};
+    if(!best || sum>best.sum) best={grp,sum};
   }
-  const grp=best.grp;
-  const seedAgree=grp.length/cands.length;
-  // seed from the EARLIEST member of the winning cluster (closest to the bar at rest)
-  const seedPick=grp.slice().sort((a,b)=>a.t-b.t)[0];
-  const rMed=grp.slice().sort((a,b)=>a.r-b.r)[Math.floor(grp.length/2)].r;
-  const start=seedPick.t;
-  await bpPreSeek(v,start);
-  let fr=bpPreGrab(v,cv,cx,w,h);
-  if(fr.error) return {error:fr.error};
-  let px=seedPick.x, py=seedPick.y, r=rMed, vx=0, vy=0, locked=0, coasted=0, lostStreak=0;
-  const r0=rMed, seedR=r/w;
-  let rejectedR=0;
-  const dt=PRE_STEP/30;
-  const pts=[{t:start,x:px/w,y:py/h}];
-  const steps=Math.min(PRE_MAX_FRAMES, Math.max(1, Math.round((dur-start)/dt)));
-  for(let i=1;i<=steps;i++){
-    if(bpPreState.cancel) return {error:'cancelled'};
-    const t=start+i*dt; if(t>dur-0.02) break;
-    await bpPreSeek(v,t);
-    fr=bpPreGrab(v,cv,cx,w,h); if(fr.error) break;
-    const predX=Math.max(2,Math.min(w-3,px+vx)), predY=Math.max(2,Math.min(h-3,py+vy));
-    const det=bpRefineCircle(fr,predX,predY,r,Math.round(r*0.5)+8);
-    // A plate cannot change size mid-lift. At peak bar speed motion blur wrecks the
-    // circle edge and the detector falls back to a much smaller spurious circle; the
-    // old radius easing then drifted onto it permanently. Reject anything outside
-    // ±20% of the seed radius and coast through instead.
-    const rOk = det && det.r>=r0*0.80 && det.r<=r0*1.20;
-    let nx,ny;
-    if(!det || det.score<BP_CIRC_MIN || !rOk){
-      nx=predX; ny=predY; coasted++; lostStreak++;
-      if(det && !rOk) rejectedR++;
+  const grp=best.grp, seedAgree=grp.length/cands.length;
+  const r0=grp.map(o=>o.r).sort((a,b)=>a-b)[Math.floor(grp.length/2)];
+  const seed=grp.slice().sort((a,b)=>b.score-a.score)[0];
+  const seedR=r0/w;
+  const dt=PRE_STEP/30, nTot=Math.min(PRE_MAX_FRAMES, Math.floor(dur/dt));
+  const iSeed=Math.min(nTot-1, Math.round(seed.t/dt));
+  const pos=new Array(nTot).fill(null);
+  let locked=0, tried=0, rejectedR=0;
+  for(const dir of [1,-1]){
+    let px=seed.x, py=seed.y, vx=0, vy=0, r=r0, lost=0;
+    for(let i=iSeed+(dir>0?0:-1); i>=0 && i<nTot; i+=dir){
+      if(bpPreState.cancel) return {error:'cancelled'};
+      await bpPreSeek(v,i*dt);
+      const fr=bpPreGrab(v,cv,cx,w,h); if(fr.error) break; tried++;
+      let det=null;
+      if(lost<8){
+        const predX=Math.max(2,Math.min(w-3,px+vx)), predY=Math.max(2,Math.min(h-3,py+vy));
+        det=bpRefineCircle(fr,predX,predY,r,Math.round(r*0.6)+8);
+        // a plate can't change size mid-lift: a much smaller circle is motion blur or the hub
+        if(det && (det.r<r0*0.8 || det.r>r0*1.2)){ rejectedR++; det=null; }
+        if(det && det.score<BP_CIRC_MIN) det=null;
+      } else if(lost%3===0) det=bpFindPlate(fr,r0);          // lost: re-search the whole frame
+      if(det){
+        if(lost>=8){ vx=0; vy=0; } else { vx=det.x-px; vy=det.y-py; }
+        const vmax=Math.max(20,r*0.9), sp=Math.hypot(vx,vy); if(sp>vmax){ vx*=vmax/sp; vy*=vmax/sp; }
+        px=det.x; py=det.y; r=Math.max(r0*0.9, Math.min(r0*1.1, r*0.85+det.r*0.15)); lost=0; locked++;
+        pos[i]={ t:i*dt, x:px/w, y:py/h };
+      } else { lost++; if(lost<8){ px+=vx; py+=vy; } }
+      if(tried%6===0) await new Promise(res=>setTimeout(res,0));   // yield so the UI stays responsive
     }
-    else { nx=det.x; ny=det.y; r=Math.max(r0*0.85, Math.min(r0*1.15, r*0.85+det.r*0.15)); locked++; lostStreak=0; }
-    const vmax=Math.max(20,r*0.9); vx=nx-px; vy=ny-py; const sp=Math.hypot(vx,vy);
-    if(sp>vmax){ vx*=vmax/sp; vy*=vmax/sp; nx=px+vx; ny=py+vy; }
-    px=nx; py=ny; pts.push({t,x:px/w,y:py/h});
-    if(lostStreak>=12){ pts.splice(pts.length-lostStreak); break; }   // plate gone — drop the coasted tail
-    if(i%4===0) await new Promise(res=>setTimeout(res,0));            // yield so the UI stays responsive
   }
   try{ v.src=''; v.load(); }catch(e){}
+  const pts=pos.filter(Boolean);
   if(pts.length<6) return {error:'too-short'};
-  const lockRate=(locked+coasted)?locked/(locked+coasted):0;
-  // PLAUSIBILITY. Lock rate only says a circle was found consistently — a tracker
-  // stuck on a background plate scores ~1.0 while producing a flat, useless path.
-  // So also ask whether what we traced looks like a lift at all: real vertical
-  // travel, and the bar going UP and then settling rather than wandering.
+  const lockRate=tried?locked/tried:0;
+  // PLAUSIBILITY: a tracker stuck on a background object barely moves; one following
+  // noise wanders sideways. Travel/drift in metres off the rim-based scale.
   const mpp=PLATE_M/(2*r0);
   const ys=pts.map(p=>p.y*h), xs=pts.map(p=>p.x*w);
   const travel=(Math.max.apply(null,ys)-Math.min.apply(null,ys))*mpp;
   const drift=(Math.max.apply(null,xs)-Math.min.apply(null,xs))*mpp;
-  // Deliberately NO assumption about direction. Requiring "rises then settles" false-flagged
-  // clips that stop recording with the bar still overhead, and would have false-flagged every
-  // squat (bar starts high, goes down, comes back up). Travel alone catches the failure that
-  // actually matters — a tracker stuck on a background object barely moves.
   const plausible = travel>=0.35 && travel<=2.6 && drift<=0.9;
-  return { points:bpSmoothPath(pts), lockRate, w, h, seedR, fps:30/PRE_STEP,
+  return { points:bpSmoothPath5(pts), lockRate, w, h, seedR, fps:30/PRE_STEP,
            seedAgree, rejectedR, travel:+travel.toFixed(2), drift:+drift.toFixed(2), plausible };
+}
+// Pick the lift inside a whole-clip track: the biggest rise (>=0.35 m) from a low point,
+// ending before the bar is dropped (free fall is far faster than any controlled lowering)
+// or the next rep starts. Without this, drops and bumper bounces after the lift become the
+// clip's "peak velocity". Returns {a,b} seconds or null (then the whole track is used).
+function bpAutoWin(pts,mpp,H){
+  if(!pts||pts.length<10||!mpp) return null;
+  const t=pts.map(p=>p.t), y=pts.map(p=>p.y*H);
+  const yMax=Math.max.apply(null,y);
+  const h0=y.map(v=>(yMax-v)*mpp);
+  const h=h0.map((_,i)=>{ let s=0,n=0; for(let k=Math.max(0,i-2);k<=Math.min(h0.length-1,i+2);k++){ s+=h0[k]; n++; } return s/n; });
+  const n=h.length, drop=new Array(n).fill(false);
+  for(let i=1;i<n;i++){ const dt=t[i]-t[i-1]; if(dt>0&&dt<0.2&&(h[i-1]-h[i])/dt>2.5) drop[i]=true; }
+  let best=null;
+  for(let i=0;i<n;i++){
+    let lo=true; for(let k=i-1;k>=0&&t[i]-t[k]<=0.5;k--) if(h[k]<h[i]){ lo=false; break; }
+    if(lo) for(let k=i+1;k<n&&t[k]-t[i]<=0.5;k++) if(h[k]<h[i]){ lo=false; break; }
+    if(!lo) continue;
+    let j=i, k=i+1;
+    for(;k<n && t[k]-t[i]<=2.5 && !drop[k]; k++){ if(h[k]>h[j]) j=k; if(h[k]<h[i]-0.05) break; }
+    const rise=h[j]-h[i]; if(rise<0.35) continue;
+    if(!best||rise>best.rise) best={i,j,rise};
+  }
+  if(!best) return null;
+  let e=best.j; while(e+1<n && !drop[e+1] && t[e+1]-t[best.j]<=1.2 && t[e+1]-t[e]<0.2) e++;
+  return { a:Math.max(t[0],t[best.i]-0.25), b:t[e] };
 }
 // borrow annS to run the (DOM-free) metrics engine on a headless track, then restore it
 function bpPreMetrics(res){
   const saved=annS;
   try{
-    annS={ track:res.points, win:null, _trackW:res.w, _trackH:res.h, seedR:res.seedR, calib:null,
+    annS={ track:res.points, win:bpAutoWin(res.points, PLATE_M/(2*res.seedR*res.w), res.h), _trackW:res.w, _trackH:res.h, seedR:res.seedR, calib:null,
            facing:'left', pinPeakT:null, pinCatchT:null, _load:null, kf:null, metrics:null, scale:null };
     bpComputeMetrics();
     const m=annS.metrics||{};
-    m._trackW=res.w; m._trackH=res.h; m._src='auto-pre'; m.facing='left';
+    m._trackW=res.w; m._trackH=res.h; m._src='auto-pre'; m.facing='left'; m._v=PRE_VERSION; m.win=annS.win||null;
     m._seedR=res.seedR;   // so reopening can re-derive the scale instead of losing it
     m._lockRate=+res.lockRate.toFixed(2);
     m._seedAgree=res.seedAgree!=null?+res.seedAgree.toFixed(2):null;
@@ -4846,18 +4894,25 @@ function bpPreMetrics(res){
     // Flag on ANY of: it lost the plate a lot, the seed frames disagreed on plate
     // size, or the traced path doesn't look like a lift. Lock rate alone was blind
     // to a tracker confidently following the wrong object.
-    m._needsEye = res.lockRate<PRE_MIN_LOCK || (res.seedAgree!=null && res.seedAgree<PRE_MIN_AGREE) || res.plausible===false;
+    // a bar can't rise more than ~2 m above where it started: more means the scale was read off the wrong ring
+    // (or a peak bar speed no lift produces: the fastest snatches peak near 2.5 m/s)
+    const badScale = (m.peak_h_m!=null && m.peak_h_m>2.0) || (m.peak_vel!=null && m.peak_vel>3.5);
+    m._needsEye = res.lockRate<PRE_MIN_LOCK || (res.seedAgree!=null && res.seedAgree<PRE_MIN_AGREE) || res.plausible===false || badScale;
     m._why = m._needsEye ? [ res.lockRate<PRE_MIN_LOCK?'lost the plate often':null,
                              (res.seedAgree!=null&&res.seedAgree<PRE_MIN_AGREE)?'plate size unclear':null,
-                             res.plausible===false?'path doesn’t look like a lift':null ].filter(Boolean).join(' · ') : null;
+                             res.plausible===false?'path doesn’t look like a lift':null,
+                             badScale?'plate size looks wrong':null ].filter(Boolean).join(' · ') : null;
     return { metrics:m, scale:annS.scale||null };
   } finally { annS=saved; }
 }
 async function bpPrecomputeClip(path, athleteId){
   if(annS) return {skipped:'studio-open'};
   if(!VTRACKS_READY) return {skipped:'no-tracks-table'};
-  const ex=await sb.from('video_tracks').select('id').eq('video_path',path).limit(1);
-  if(ex.data && ex.data[0]) return {skipped:'already-tracked'};
+  const ex=await sb.from('video_tracks').select('id,metrics').eq('video_path',path).limit(1);
+  const old=ex.data && ex.data[0];
+  // Re-run only paths the older auto tracker made (hub-lock scale bug, 15 fps, short window);
+  // never touch a path the coach plotted or adjusted by hand.
+  if(old && !(old.metrics && old.metrics._src==='auto-pre' && (old.metrics._v||1)<PRE_VERSION)) return {skipped:'already-tracked'};
   const s=await sb.storage.from('lift-videos').createSignedUrl(path,900);
   if(s.error) return {error:'sign'};
   const res=await bpPreTrack(s.data.signedUrl);
@@ -4866,7 +4921,9 @@ async function bpPrecomputeClip(path, athleteId){
   const mm=bpPreMetrics(res);
   const row={ gym_id:me_.gym_id, video_path:path, athlete_id:athleteId||null,
     points:res.points, fps:res.fps, scale_m_per_px:mm.scale, metrics:mm.metrics };
-  const ins=await sb.from('video_tracks').insert(row).select('id');
+  const ins=old
+    ? await sb.from('video_tracks').update({ points:row.points, fps:row.fps, scale_m_per_px:row.scale_m_per_px, metrics:row.metrics, updated_at:new Date().toISOString() }).eq('id',old.id).select('id')
+    : await sb.from('video_tracks').insert(row).select('id');
   if(ins.error) return {error:'save:'+ins.error.message};
   return { ok:true, lockRate:res.lockRate, needsEye:mm.metrics._needsEye, frames:res.points.length };
 }
