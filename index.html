@@ -4762,6 +4762,20 @@ function bpPreSeek(v,t){ return new Promise(res=>{ let done=false;
 // track forward and backward from the seed at full frame rate, and when the plate is lost
 // re-search the whole frame for a plate of the known size instead of giving up. Frames
 // with no detection stay gaps: no coasted (invented) positions are saved.
+// 5-frame median + mean, split at gaps (the v2 tracker runs at 30 fps and leaves gaps where
+// it lost the plate; smoothing must never blend positions across a lost stretch).
+function bpSmoothPath5(pts){
+  if(!pts||pts.length<5) return pts;
+  // split at gaps so smoothing never blends positions across a lost stretch
+  const out=[]; let seg=[];
+  const flush=()=>{ const n=seg.length; if(!n) return;
+    const med=a=>a.map((_,i)=>{ const w=a.slice(Math.max(0,i-2),Math.min(n,i+3)).sort((p,q)=>p-q); return w[w.length>>1]; });
+    const avg=a=>a.map((_,i)=>{ let s=0,c=0; for(let k=Math.max(0,i-2);k<=Math.min(n-1,i+2);k++){ s+=a[k]; c++; } return s/c; });
+    const X=avg(med(seg.map(p=>p.x))), Y=avg(med(seg.map(p=>p.y)));
+    seg.forEach((p,i)=>out.push({t:p.t,x:X[i],y:Y[i]})); seg=[]; };
+  for(let i=0;i<pts.length;i++){ if(seg.length && pts[i].t-seg[seg.length-1].t>0.1) flush(); seg.push(pts[i]); }
+  flush(); return out;
+}
 function bpFindPlate(fr,r0){
   const cs=bpHoughCircle(fr,{x0:0,y0:0,x1:fr.w-1,y1:fr.h-1},r0*0.85,r0*1.15,null,4);
   if(!cs||!cs.length) return null; const b=cs[0]; return b.score>=BP_CIRC_MIN+0.06?b:null; }
@@ -4835,18 +4849,44 @@ async function bpPreTrack(url){
   const travel=(Math.max.apply(null,ys)-Math.min.apply(null,ys))*mpp;
   const drift=(Math.max.apply(null,xs)-Math.min.apply(null,xs))*mpp;
   const plausible = travel>=0.35 && travel<=2.6 && drift<=0.9;
-  return { points:bpSmoothPath(pts), lockRate, w, h, seedR, fps:30/PRE_STEP,
+  return { points:bpSmoothPath5(pts), lockRate, w, h, seedR, fps:30/PRE_STEP,
            seedAgree, rejectedR, travel:+travel.toFixed(2), drift:+drift.toFixed(2), plausible };
+}
+// Pick the lift inside a whole-clip track: the biggest rise (>=0.35 m) from a low point,
+// ending before the bar is dropped (free fall is far faster than any controlled lowering)
+// or the next rep starts. Without this, drops and bumper bounces after the lift become the
+// clip's "peak velocity". Returns {a,b} seconds or null (then the whole track is used).
+function bpAutoWin(pts,mpp,H){
+  if(!pts||pts.length<10||!mpp) return null;
+  const t=pts.map(p=>p.t), y=pts.map(p=>p.y*H);
+  const yMax=Math.max.apply(null,y);
+  const h0=y.map(v=>(yMax-v)*mpp);
+  const h=h0.map((_,i)=>{ let s=0,n=0; for(let k=Math.max(0,i-2);k<=Math.min(h0.length-1,i+2);k++){ s+=h0[k]; n++; } return s/n; });
+  const n=h.length, drop=new Array(n).fill(false);
+  for(let i=1;i<n;i++){ const dt=t[i]-t[i-1]; if(dt>0&&dt<0.2&&(h[i-1]-h[i])/dt>2.5) drop[i]=true; }
+  let best=null;
+  for(let i=0;i<n;i++){
+    let lo=true; for(let k=i-1;k>=0&&t[i]-t[k]<=0.5;k--) if(h[k]<h[i]){ lo=false; break; }
+    if(lo) for(let k=i+1;k<n&&t[k]-t[i]<=0.5;k++) if(h[k]<h[i]){ lo=false; break; }
+    if(!lo) continue;
+    let j=i, k=i+1;
+    for(;k<n && t[k]-t[i]<=2.5 && !drop[k]; k++){ if(h[k]>h[j]) j=k; if(h[k]<h[i]-0.05) break; }
+    const rise=h[j]-h[i]; if(rise<0.35) continue;
+    if(!best||rise>best.rise) best={i,j,rise};
+  }
+  if(!best) return null;
+  let e=best.j; while(e+1<n && !drop[e+1] && t[e+1]-t[best.j]<=1.2 && t[e+1]-t[e]<0.2) e++;
+  return { a:Math.max(t[0],t[best.i]-0.25), b:t[e] };
 }
 // borrow annS to run the (DOM-free) metrics engine on a headless track, then restore it
 function bpPreMetrics(res){
   const saved=annS;
   try{
-    annS={ track:res.points, win:null, _trackW:res.w, _trackH:res.h, seedR:res.seedR, calib:null,
+    annS={ track:res.points, win:bpAutoWin(res.points, PLATE_M/(2*res.seedR*res.w), res.h), _trackW:res.w, _trackH:res.h, seedR:res.seedR, calib:null,
            facing:'left', pinPeakT:null, pinCatchT:null, _load:null, kf:null, metrics:null, scale:null };
     bpComputeMetrics();
     const m=annS.metrics||{};
-    m._trackW=res.w; m._trackH=res.h; m._src='auto-pre'; m.facing='left'; m._v=PRE_VERSION;
+    m._trackW=res.w; m._trackH=res.h; m._src='auto-pre'; m.facing='left'; m._v=PRE_VERSION; m.win=annS.win||null;
     m._seedR=res.seedR;   // so reopening can re-derive the scale instead of losing it
     m._lockRate=+res.lockRate.toFixed(2);
     m._seedAgree=res.seedAgree!=null?+res.seedAgree.toFixed(2):null;
@@ -4854,10 +4894,14 @@ function bpPreMetrics(res){
     // Flag on ANY of: it lost the plate a lot, the seed frames disagreed on plate
     // size, or the traced path doesn't look like a lift. Lock rate alone was blind
     // to a tracker confidently following the wrong object.
-    m._needsEye = res.lockRate<PRE_MIN_LOCK || (res.seedAgree!=null && res.seedAgree<PRE_MIN_AGREE) || res.plausible===false;
+    // a bar can't rise more than ~2 m above where it started: more means the scale was read off the wrong ring
+    // (or a peak bar speed no lift produces: the fastest snatches peak near 2.5 m/s)
+    const badScale = (m.peak_h_m!=null && m.peak_h_m>2.0) || (m.peak_vel!=null && m.peak_vel>3.5);
+    m._needsEye = res.lockRate<PRE_MIN_LOCK || (res.seedAgree!=null && res.seedAgree<PRE_MIN_AGREE) || res.plausible===false || badScale;
     m._why = m._needsEye ? [ res.lockRate<PRE_MIN_LOCK?'lost the plate often':null,
                              (res.seedAgree!=null&&res.seedAgree<PRE_MIN_AGREE)?'plate size unclear':null,
-                             res.plausible===false?'path doesn’t look like a lift':null ].filter(Boolean).join(' · ') : null;
+                             res.plausible===false?'path doesn’t look like a lift':null,
+                             badScale?'plate size looks wrong':null ].filter(Boolean).join(' · ') : null;
     return { metrics:m, scale:annS.scale||null };
   } finally { annS=saved; }
 }
