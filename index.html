@@ -395,6 +395,12 @@
   .bp-calib{width:100%;box-sizing:border-box;display:flex;align-items:center;justify-content:center;min-height:38px;margin-top:8px}
   @media(max-width:420px){ .bp-btns{gap:7px} .bp-btns>.bp-btn{min-height:50px;font-size:12.5px} }
   .bp-tiles{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}
+  .bp-reps{margin:6px 0 8px}
+  .bp-reps-sum{font-size:12.5px;font-weight:700;color:var(--text);margin-bottom:5px}
+  .bp-reps-row{display:flex;flex-wrap:wrap;gap:5px}
+  .bp-rep{font-size:11.5px;padding:3px 8px}
+  .bp-rep.on{border-color:var(--accent2);color:var(--accent2)}
+  .bp-rep.warn{opacity:.6}
   .bp-tile{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 8px}
   .bp-tile .bp-v{font-size:15px;font-weight:700;color:var(--text);font-variant-numeric:tabular-nums}
   .bp-tile .bp-l{font-size:10px;text-transform:uppercase;letter-spacing:.03em;color:var(--muted);margin-top:1px}
@@ -3543,6 +3549,7 @@ async function openAnnStudio(path, meta){
         <div class="vst-card" id="bpCard">
           <h4>Bar path &amp; velocity</h4>
           <div class="bp-hint" id="bpHint">No bar-path analysis on this clip.</div>
+          <div class="bp-reps" id="bpReps" style="display:none"></div>
           <div class="bp-tiles" id="bpTiles" style="display:none"></div>
           <label class="bp-toggle" id="bpToggleWrap" style="display:none"><input type="checkbox" id="bpShow" checked> Show trace overlay</label>
           <label class="bp-toggle" id="bpDriftWrap" style="display:none"><input type="checkbox" id="bpDrift" checked> Drift lines (start ↔ bar)</label>
@@ -3605,6 +3612,7 @@ async function openAnnStudio(path, meta){
           <span class="vst-btn bp-btn bp-calib" id="bpCalib" style="opacity:.7;font-size:11px">📏 Adjust scale (optional)</span>
           <div class="bp-prog" id="bpProgWrap" style="display:none"><i id="bpProg"></i></div>
           <div class="bp-hint" id="bpHint">Auto-finds the plate &amp; calibrates from its 45&nbsp;cm size. Films best side-on; trend-grade, not lab-grade.</div>
+          <div class="bp-reps" id="bpReps" style="display:none"></div>
           <div class="bp-tiles" id="bpTiles" style="display:none"></div>
           <label class="bp-toggle" id="bpToggleWrap" style="display:none"><input type="checkbox" id="bpShow" checked> Show trace overlay</label>
           <label class="bp-toggle" id="bpDriftWrap" style="display:none"><input type="checkbox" id="bpDrift" checked> Drift lines (start ↔ bar)</label>
@@ -4529,6 +4537,7 @@ function bpRender(){
   const pinrow=document.getElementById('bpPinRow'), fb=document.getElementById('bpFacing');
   const hasTrack=annS.track&&annS.track.length>1;
   bpgBuild();   // build the graph FIRST so the Peak m/s tile uses the exact same velocity series as the chart
+  bpRepsRender();
   if(tw) tw.style.display=hasTrack?'flex':'none';
   const dw=document.getElementById('bpDriftWrap'); if(dw) dw.style.display=hasTrack?'flex':'none';
   if(pinrow) pinrow.style.display=(hasTrack&&!annS.readOnly)?'flex':'none';
@@ -4715,6 +4724,7 @@ function bpgReviewChartApply(rt){ const tl=annS&&annS._revChartTimeline; if(!tl|
 async function bpPersistTrack(){
   if(!annS||annS.readOnly||!annS.track||annS.track.length<2) return null;
   if(annS.metrics){ annS.metrics._load=(annS._load!=null?annS._load:null); annS.metrics.facing=annS.facing||'left'; annS.metrics.win=annS.win||null; annS.metrics._kf=annS.kf||null; annS.metrics._src=annS.trackSource||'auto';
+    { const rp=bpRepsEnsure(); annS.metrics.reps=rp?rp.rows:null; annS.metrics.repSummary=rp?rp.summary:null; }
     annS.metrics._gA=annS.gA||null; annS.metrics._gB=annS.gB||null;
     annS.metrics._trackW=annS._trackW||null; annS.metrics._trackH=annS._trackH||null;   // frame dims (belt-and-suspenders)
     annS.metrics._seedR=annS.seedR||null; annS.metrics._calib=annS.calib||null;         // what the scale was derived from, so reopening can re-derive it
@@ -4852,6 +4862,102 @@ async function bpPreTrack(url){
   return { points:bpSmoothPath5(pts), lockRate, w, h, seedR, fps:30/PRE_STEP,
            seedAgree, rejectedR, travel:+travel.toFixed(2), drift:+drift.toFixed(2), plausible };
 }
+// ===================== REP-BY-REP (multi-rep sets & complexes) =====================
+// Split a whole-clip track into its movements: every rise of >=0.3 m from a local low,
+// cut before the bar is dropped (free fall) and before the next movement starts. Each
+// movement then runs through the normal metrics engine with its own window, so a triple
+// gets three sets of numbers and a "High Pull + Snatch" gets the pull and the snatch.
+function bpSegmentReps(pts,mpp,H){
+  if(!pts||pts.length<10||!mpp||!H) return [];
+  const t=pts.map(p=>p.t), y=pts.map(p=>p.y*H), n=t.length;
+  const yMax=Math.max.apply(null,y);
+  const h0=y.map(v=>(yMax-v)*mpp);
+  const h=h0.map((_,i)=>{ let s=0,c=0; for(let k=Math.max(0,i-2);k<=Math.min(n-1,i+2);k++){ s+=h0[k]; c++; } return s/c; });
+  const drop=new Array(n).fill(false);
+  for(let i=1;i<n;i++){ const dt=t[i]-t[i-1]; if(dt>0&&dt<0.2&&(h[i-1]-h[i])/dt>2.5) drop[i]=true; }
+  const reps=[]; let from=0;
+  for(let i=0;i<n;i++){
+    if(i<from) continue;
+    let lo=true; for(let k=i-1;k>=0&&t[i]-t[k]<=0.4;k--) if(h[k]<h[i]){ lo=false; break; }
+    if(lo) for(let k=i+1;k<n&&t[k]-t[i]<=0.4;k++) if(h[k]<h[i]){ lo=false; break; }
+    if(!lo) continue;
+    let j=i;
+    for(let k=i+1;k<n && t[k]-t[i]<=2.5 && !drop[k] && t[k]-t[k-1]<0.25; k++){ if(h[k]>h[j]) j=k; if(h[k]<h[j]-0.2) break; }
+    if(h[j]-h[i]<0.3) continue;
+    reps.push({ i, j, a:t[i], tPeak:t[j], hStart:h[i], hTop:h[j] });
+    from=j+1;
+  }
+  for(let r=0;r<reps.length;r++){
+    const R=reps[r], nextA=r+1<reps.length?reps[r+1].a:Infinity;
+    let e=R.j; while(e+1<n && !drop[e+1] && t[e+1]<nextA && t[e+1]-t[R.j]<=1.0 && t[e+1]-t[e]<0.25) e++;
+    R.win={ a:Math.max(t[0], R.a-0.2, r?reps[r-1].win.b:-1), b:t[e] };
+  }
+  return reps;
+}
+// per-movement metrics off the current annS track; leaves annS's own window/metrics untouched
+function bpComputeReps(){
+  if(!annS||!annS.track||annS.track.length<10) return null;
+  const mpp=annS.scale; if(!mpp) return null;
+  const segs=bpSegmentReps(annS.track,mpp,annS._trackH||1);
+  const keep={ win:annS.win, metrics:annS.metrics, pinPeakT:annS.pinPeakT, pinCatchT:annS.pinCatchT, scale:annS.scale };
+  const rows=[];
+  try{
+    annS.pinPeakT=null; annS.pinCatchT=null;
+    for(const R of segs){
+      annS.win=R.win; bpComputeMetrics(); const m=annS.metrics||{};
+      const pv=m.peak_vel!=null?+m.peak_vel.toFixed(2):null, ph=m.peak_h_m!=null?+m.peak_h_m.toFixed(2):null;
+      rows.push({ a:+R.win.a.toFixed(2), b:+R.win.b.toFixed(2), hStart:+R.hStart.toFixed(2), hTop:+R.hTop.toFixed(2),
+        pv, ph, ch:m.catch_h_m!=null?+m.catch_h_m.toFixed(2):null,
+        ok: pv!=null && pv<=3.5 && (ph==null||ph<=2.0) });   // impossible numbers = tracking slip, not a rep to trust
+    }
+  } finally { Object.assign(annS,keep); }
+  return { rows, summary:bpRepSummary(rows) };
+}
+// one line per set. Movements of the same kind (similar start and top height) are grouped,
+// so a triple reads "3 reps · 1.82 → 1.71 → 1.60 · −12%" and a complex lists every movement
+// with the speed lost across each repeated kind.
+function bpRepSummary(rows){
+  if(!rows||!rows.length) return '';
+  const same=(a,b)=>Math.abs(a.hStart-b.hStart)<0.2&&Math.abs(a.hTop-b.hTop)<0.25;
+  const kinds=[]; rows.forEach((r,i)=>{ const k=kinds.find(g=>same(rows[g[0]],r)); if(k) k.push(i); else kinds.push([i]); });
+  const loss=idx=>{ const v=idx.map(i=>rows[i]).filter(r=>r.ok).map(r=>r.pv); if(v.length<2) return null;
+    const best=Math.max.apply(null,v); return Math.round(100*(best-v[v.length-1])/best); };
+  const fmt=r=>r.ok&&r.pv!=null?r.pv.toFixed(2):'?';
+  const n=rows.length; let s;
+  if(kinds.length===1){
+    s=n+' rep'+(n===1?'':'s')+' · peak '+rows.map(fmt).join(' → ')+' m/s';
+    const l=loss(kinds[0]); if(l!=null&&l>0) s+=' · −'+l+'% from best';
+  } else {
+    s=n+' movements · peak '+rows.map(fmt).join(', ')+' m/s';
+    const parts=kinds.filter(g=>g.length>1).map(g=>{ const l=loss(g); return l!=null?('−'+Math.max(0,l)+'% across '+g.map(i=>'#'+(i+1)).join('/')):null; }).filter(Boolean);
+    if(parts.length) s+=' · '+parts.join(', ');
+  }
+  const bad=rows.filter(r=>!r.ok).length; if(bad) s+=' · '+bad+' need'+(bad===1?'s':'')+' your eye';
+  return s;
+}
+function bpRepsEnsure(){
+  if(!annS) return null;
+  if(annS._reps && annS._repsFor===annS.track && annS._repsScale===annS.scale) return annS._reps;
+  annS._reps=bpComputeReps(); annS._repsFor=annS.track; annS._repsScale=annS.scale;
+  return annS._reps;
+}
+function bpRepsRender(){
+  const el=document.getElementById('bpReps'); if(!el||!annS) return;
+  const R=(annS.track&&annS.track.length>1)?bpRepsEnsure():null;
+  if(!R||!R.rows.length){ el.style.display='none'; el.innerHTML=''; return; }
+  const w=annS.win, on=r=>w&&Math.abs(w.a-r.a)<0.05&&Math.abs(w.b-r.b)<0.05;
+  el.style.display='block';
+  el.innerHTML=`<div class="bp-reps-sum">${esc(R.summary)}</div><div class="bp-reps-row">`
+    +R.rows.map((r,i)=>`<span class="vst-btn bp-rep${on(r)?' on':''}${r.ok?'':' warn'}" onclick="bpRepGo(${i})" title="Jump to ${R.rows.length>1?'this rep':'the lift'}${r.ok?'':' (numbers look off: check the path)'}">${i+1} · ${r.ok&&r.pv!=null?r.pv.toFixed(2):'?'}</span>`).join('')
+    +(R.rows.length>1?`<span class="vst-btn bp-rep${w?'':' on'}" onclick="bpRepGo(-1)">All</span>`:'')+`</div>`;
+}
+window.bpRepGo=(i)=>{
+  if(!annS) return; const R=bpRepsEnsure(); const r=i>=0&&R?R.rows[i]:null;
+  annS.win=r?{a:r.a,b:r.b}:null;
+  const v=document.getElementById('vstVid'); if(v){ v.pause(); v.currentTime=r?r.a:0; }
+  if(typeof vstTrimUI==='function') vstTrimUI();
+  bpComputeMetrics(); bpRender(); vstRedraw(); if(typeof vstSyncScrub==='function') vstSyncScrub();
+};
 // Pick the lift inside a whole-clip track: the biggest rise (>=0.35 m) from a low point,
 // ending before the bar is dropped (free fall is far faster than any controlled lowering)
 // or the next rep starts. Without this, drops and bumper bounces after the lift become the
@@ -4886,6 +4992,7 @@ function bpPreMetrics(res){
            facing:'left', pinPeakT:null, pinCatchT:null, _load:null, kf:null, metrics:null, scale:null };
     bpComputeMetrics();
     const m=annS.metrics||{};
+    annS.metrics=m; const rp=bpComputeReps(); if(rp){ m.reps=rp.rows; m.repSummary=rp.summary; }
     m._trackW=res.w; m._trackH=res.h; m._src='auto-pre'; m.facing='left'; m._v=PRE_VERSION; m.win=annS.win||null;
     m._seedR=res.seedR;   // so reopening can re-derive the scale instead of losing it
     m._lockRate=+res.lockRate.toFixed(2);
