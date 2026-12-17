@@ -4760,7 +4760,7 @@ function bpgReviewChartApply(rt){ const tl=annS&&annS._revChartTimeline; if(!tl|
 // but no numbers). Returns the sb result, {local:true} if offline-only, or null if nothing to save.
 async function bpPersistTrack(){
   if(!annS||annS.readOnly||!annS.track||annS.track.length<2) return null;
-  if(annS.metrics){ annS.metrics._load=(annS._load!=null?annS._load:null); annS.metrics.facing=annS.facing||'left'; annS.metrics.win=annS.win||null; annS.metrics._kf=annS.kf||null; annS.metrics._src=annS.trackSource||'auto';
+  if(annS.metrics){ annS.metrics._load=(annS._load!=null?annS._load:null); annS.metrics.facing=annS.facing||'left'; annS.metrics.win=annS.win||null; annS.metrics._autoWin=!!annS._autoWin; annS.metrics._pinPeakT=annS.pinPeakT??null; annS.metrics._pinCatchT=annS.pinCatchT??null; annS.metrics._kf=annS.kf||null; annS.metrics._src=annS.trackSource||'auto';
     { const rp=bpRepsEnsure(); annS.metrics.reps=rp?rp.rows:null; annS.metrics.repSummary=rp?rp.summary:null; }
     annS.metrics._gA=annS.gA||null; annS.metrics._gB=annS.gB||null;
     annS.metrics._trackW=annS._trackW||null; annS.metrics._trackH=annS._trackH||null;   // frame dims (belt-and-suspenders)
@@ -5076,7 +5076,7 @@ function bpComputeReps(){
     for(const R of segs){
       annS.win=R.win; bpComputeMetrics(); const m=annS.metrics||{};
       const pv=m.peak_vel!=null?+m.peak_vel.toFixed(2):null, ph=m.peak_h_m!=null?+m.peak_h_m.toFixed(2):null;
-      rows.push({ a:+R.win.a.toFixed(2), b:+R.win.b.toFixed(2), hStart:+R.hStart.toFixed(2), hTop:+R.hTop.toFixed(2),
+      rows.push({ a:+R.win.a.toFixed(2), b:+R.win.b.toFixed(2), tPeak:+R.tPeak.toFixed(2), hStart:+R.hStart.toFixed(2), hTop:+R.hTop.toFixed(2),
         pv, ph, ch:m.catch_h_m!=null?+m.catch_h_m.toFixed(2):null,
         ok: pv!=null && pv<=3.5 && (ph==null||ph<=2.0) });   // impossible numbers = tracking slip, not a rep to trust
     }
@@ -5269,6 +5269,7 @@ async function bpLoadTrack(path){
     if(annS.metrics&&annS.metrics._load!=null) annS._load=annS.metrics._load;   // load the coach used for force/power
     if(annS.metrics&&annS.metrics.facing) annS.facing=annS.metrics.facing;
     if(annS.metrics&&annS.metrics.win) annS.win=annS.metrics.win;   // coach's trim window
+    if(annS.metrics){ annS._autoWin=annS.metrics._autoWin!==false; if(annS.metrics._pinPeakT!=null) annS.pinPeakT=annS.metrics._pinPeakT; if(annS.metrics._pinCatchT!=null) annS.pinCatchT=annS.metrics._pinCatchT; }
     if(annS.readOnly&&annS.metrics&&annS.metrics._gA) annS.gA=annS.metrics._gA;   // open the athlete on the coach's chosen charts
     if(annS.readOnly&&annS.metrics&&annS.metrics._gB) annS.gB=annS.metrics._gB;
     if(annS.metrics&&annS.metrics._trackW) annS._trackW=annS.metrics._trackW;   // restore the calibration frame size so velocity/displacement compute in real units (not ~0)
@@ -5277,6 +5278,15 @@ async function bpLoadTrack(path){
     if(annS.metrics&&annS.metrics._calib) annS.calib=annS.metrics._calib;
     if(annS.metrics&&Array.isArray(annS.metrics._labels)) annS._labels=annS.metrics._labels.slice();       // and the coach's manual 📏 calibration, if they set one
     if(annS.readOnly&&annS.metrics&&annS.metrics._graph) annS._savedGraph=annS.metrics._graph;   // ⭐ the coach's computed chart series — displayed verbatim, no recompute
+    // A window the app picked (not a coach trim) that holds no lift's pull top is stale: older saves could
+    // keep a window that was only the athlete standing up. Re-open on the main lift and recompute.
+    if(!annS.readOnly&&annS.scale&&annS._autoWin&&annS.win&&annS.track&&annS.track.length>=10){
+      const R=bpRepsEnsure(), w=annS.win;
+      if(R&&R.rows.length&&!R.rows.some(r=>r.tPeak!=null&&r.tPeak>=w.a&&r.tPeak<=w.b)){
+        const main=R.rows.filter(r=>r.ok).sort((p,q)=>(q.hTop-q.hStart)-(p.hTop-p.hStart))[0]||R.rows[0];
+        annS.win={a:main.a,b:main.b}; annS.pinPeakT=null; annS.pinCatchT=null; bpComputeMetrics();
+      }
+    }
     vstTrimUI();
     if(payload.fps){ annS.fps=payload.fps; const f=document.getElementById('vstFps'); if(f) f.value=payload.fps; }
     if(annS._bakedReview){ annS.showTrace=false; annS.showDrift=false; const sh=document.getElementById('bpShow'); if(sh) sh.checked=false; const dr=document.getElementById('bpDrift'); if(dr) dr.checked=false; }  // trace is already baked into the review video
