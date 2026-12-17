@@ -4479,9 +4479,13 @@ function bpComputeMetrics(){
   // upward moment and take the first top the bar falls from (2 cm) or stalls at; the catch is the lowest point
   // after that before the bar starts back up (5 cm: rides out small bounces in the hole).
   const tolPk=mpp?0.02/mpp:0.012*H, tolCt=mpp?0.05/mpp:0.03*H;
-  let iVup=0,vUp=-Infinity; for(let i=1;i<Y.length;i++){ const d=ts[i]-ts[i-1]; if(d<=0) continue; const v=(Y[i-1]-Y[i])/d; if(v>vUp){ vUp=v; iVup=i; } }
-  let iPeakAuto=iVup, yRef=Y[iVup], tRef=ts[iVup];
-  for(let i=iVup+1;i<Y.length;i++){ if(Y[i]<Y[iPeakAuto]) iPeakAuto=i; if(Y[i]<yRef-tolPk/2){ yRef=Y[i]; tRef=ts[i]; } if(Y[i]>Y[iPeakAuto]+tolPk || ts[i]-tRef>0.25) break; }   // stops at a 2 cm fall or a 0.25 s stall (power catch, then standing up)
+  // fastest point: skip tracking gaps and jumps no bar makes (> 5 m/s between frames = the tracker hopped)
+  const vCap=mpp?5/mpp:Infinity;
+  const gapAt=k=>k>0&&k<ts.length&&ts[k]-ts[k-1]>0.15;   // smoothing mixes points across a gap, so stay 1 frame clear of one
+  let iVup=0,vUp=-Infinity; for(let i=1;i<Y.length;i++){ const d=ts[i]-ts[i-1]; if(d<=0||gapAt(i-1)||gapAt(i)||gapAt(i+1)) continue; const v=(Y[i-1]-Y[i])/d; if(v>vCap) continue; if(v>vUp){ vUp=v; iVup=i; } }
+  let iPeakAuto=iVup, yRef=Y[iVup], tRef=ts[iVup], peakGap=true;   // unseen until the bar is seen to stop rising
+  for(let i=iVup+1;i<Y.length;i++){ if(ts[i]-ts[i-1]>0.15) break;   // plate lost while still rising: the real top wasn't seen
+    if(Y[i]<Y[iPeakAuto]) iPeakAuto=i; if(Y[i]<yRef-tolPk/2){ yRef=Y[i]; tRef=ts[i]; } if(Y[i]>Y[iPeakAuto]+tolPk || ts[i]-tRef>0.25){ peakGap=false; break; } }   // stops at a 2 cm fall or a 0.25 s stall (power catch, then standing up)
   // peak vertical velocity (up = decreasing y)
   let peakPx=0; for(let i=1;i<Y.length;i++){ const d=ts[i]-ts[i-1]; if(d<=0) continue; const vy=(Y[i-1]-Y[i])/d; if(vy>peakPx) peakPx=vy; }
   // signed horizontal displacement vs start x; back (toward lifter) negative, forward (away off hip) positive.
@@ -4492,9 +4496,11 @@ function bpComputeMetrics(){
   // peak height + fixation (catch): auto, or pinned by the coach to a specific frame
   const nearIdx=t=>{ let bi=0,bd=1e9; for(let i=0;i<ts.length;i++){ const d=Math.abs(ts[i]-t); if(d<bd){bd=d;bi=i;} } return bi; };
   const iPeak=annS.pinPeakT!=null?nearIdx(annS.pinPeakT):iPeakAuto;
-  let iCatchAuto=iPeak; for(let i=iPeak+1;i<Y.length&&ts[i]-ts[iPeak]<=0.8;i++){ if(Y[i]>Y[iCatchAuto]) iCatchAuto=i; else if(Y[i]<Y[iCatchAuto]-tolCt) break; }  // lowest point within 0.8 s of the peak, before the bar comes back up (standing up / recovery); later than that is lowering the bar, not catching it
+  let iCatchAuto=iPeak, catchGap=false, catchEnd=false; for(let i=iPeak+1;i<Y.length&&ts[i]-ts[iPeak]<=0.8;i++){ if(ts[i]-ts[i-1]>0.15){ catchGap=true; break; } if(Y[i]>Y[iCatchAuto]) iCatchAuto=i; else if(Y[i]<Y[iCatchAuto]-tolCt){ catchEnd=true; break; } }
+  if(!catchEnd && !catchGap && iCatchAuto===Y.length-1) catchGap=true;   // still dropping when the window/track ends  // lowest point within 0.8 s of the peak, before the bar comes back up (standing up / recovery); later than that is lowering the bar, not catching it
   const iCatch=annS.pinCatchT!=null?nearIdx(annS.pinCatchT):iCatchAuto;
   const m={ peak_px:peakPx, iPeak, iCatch,
+    peakUnseen: annS.pinPeakT==null && (peakGap||pts.length<3), catchUnseen: annS.pinCatchT==null && (peakGap||catchGap),
     peakPt:{x:pts[iPeak].x,y:pts[iPeak].y}, catchPt:{x:pts[iCatch].x,y:pts[iCatch].y},
     backPt:{x:pts[iBack].x,y:pts[iBack].y}, fwdPt:{x:pts[iFwd].x,y:pts[iFwd].y} };
   if(mpp){
@@ -4608,10 +4614,10 @@ function bpRender(){
       // Stone/Cunanan barbell-trajectory variables (USAW reference), with elite normative ranges in the tooltips
       tiles.innerHTML=
         tile((+pk).toFixed(2),'Vmax · peak m/s','Peak vertical bar velocity. Elite snatch ≈ 1.7–2.0 m/s.')+
-        tile(cm(m.peak_h_m),relLbl('Ymax · peak ht',m.peak_h_m),'Maximum bar height (Ymax). Elite ≈ 65–70% of standing height.')+
-        tile(cm(m.catch_h_m),relLbl('Ycatch · catch ht',m.catch_h_m),'Bar height at the catch / fixation (Ycatch).')+
-        tile(cm(m.crash_m),'Ydrop · drop','Ymax − Ycatch — how far the bar drops into the catch. Elite ≈ 13–17 cm.')+
-        tile(m.catchrel!=null?m.catchrel+'%':'—','Catchrel · catch÷peak','Ycatch ÷ Ymax. Higher = caught nearer peak height. Elite ≈ 82–87%. (Inverse of the Aita TMC.)')+
+        tile(m.peakUnseen?'—':cm(m.peak_h_m),m.peakUnseen?'Ymax · plate hidden at the top':relLbl('Ymax · peak ht',m.peak_h_m),'Maximum bar height (Ymax). Elite ≈ 65–70% of standing height.')+
+        tile(m.catchUnseen?'—':cm(m.catch_h_m),m.catchUnseen?'Ycatch · plate hidden at the catch':relLbl('Ycatch · catch ht',m.catch_h_m),'Bar height at the catch / fixation (Ycatch).')+
+        tile(m.catchUnseen?'—':cm(m.crash_m),'Ydrop · drop','Ymax − Ycatch — how far the bar drops into the catch. Elite ≈ 13–17 cm.')+
+        tile(m.catchUnseen||m.catchrel==null?'—':m.catchrel+'%','Catchrel · catch÷peak','Ycatch ÷ Ymax. Higher = caught nearer peak height. Elite ≈ 82–87%. (Inverse of the Aita TMC.)')+
         tile(m.theta1!=null?m.theta1+'°':'—','θ1 · pull angle','Angle of the start→rearmost-point (X1) line from vertical. Elite ≈ 5–10°.')+
         tile(cm(m.X1_m),'X1 · rearward','How far the bar travels toward you in the first pull (rearmost point). Elite ≈ 4–7 cm.')+
         tile(cm(m.X2_m),'X2 · anterior','Forward swing from X1 to the most anterior point before peak height. Elite ≈ 4–8 cm.')+
@@ -4627,6 +4633,7 @@ function bpRender(){
     }
   }
   if(hint){ if(annS.readOnly){ hint.textContent=hasTrack?'Coach’s bar-path trace. Trend-grade, not lab-grade.':'No bar-path analysis on this clip.'; }
+    else if(hasTrack&&annS.metrics&&(annS.metrics.peakUnseen||annS.metrics.catchUnseen)){ hint.textContent='The plate is hidden '+(annS.metrics.peakUnseen?'at the top of the pull':'in the catch')+' in this clip, so it isn’t guessed. Scrub to it and tap 📍 '+(annS.metrics.peakUnseen?'Peak':'Catch')+'.'; }
     else { hint.textContent=hasTrack?'Set the “Forward” arrow to match how the bar kicks off the hip in this clip. Scrub to the catch then 📍 Catch to pin the fixation point.':'Films best side-on, but slight angles track fine. Trend-grade, not lab-grade.'; } }
   bpgDraw();
 }
@@ -5278,6 +5285,11 @@ async function bpLoadTrack(path){
     if(annS.metrics&&annS.metrics._calib) annS.calib=annS.metrics._calib;
     if(annS.metrics&&Array.isArray(annS.metrics._labels)) annS._labels=annS.metrics._labels.slice();       // and the coach's manual 📏 calibration, if they set one
     if(annS.readOnly&&annS.metrics&&annS.metrics._graph) annS._savedGraph=annS.metrics._graph;   // ⭐ the coach's computed chart series — displayed verbatim, no recompute
+    // a bar path the background tracker made before the current rules: redo the cleaning, window and numbers now
+    if(!annS.readOnly&&annS.scale&&annS.metrics&&annS.metrics._src==='auto-pre'&&(annS.metrics._v||1)<PRE_VERSION&&annS._trackW&&annS.track.length>=10){
+      annS.track=bpCleanTrack(annS.track,annS._trackW,annS.scale);
+      annS.win=bpAutoWin(annS.track,annS.scale,annS._trackH||1); annS._autoWin=true; annS.pinPeakT=null; annS.pinCatchT=null; bpComputeMetrics();
+    }
     // A window the app picked (not a coach trim) that holds no lift's pull top is stale: older saves could
     // keep a window that was only the athlete standing up. Re-open on the main lift and recompute.
     if(!annS.readOnly&&annS.scale&&annS._autoWin&&annS.win&&annS.track&&annS.track.length>=10){
