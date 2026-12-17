@@ -10670,7 +10670,7 @@ async function renderHomeBand(){
   const trk={};
   if(VTRACKS_READY && annQueue.length){
     try{ const tr=await sb.from('video_tracks').select('video_path,metrics').in('video_path', annQueue.map(c=>c.video_path));
-      (tr.data||[]).forEach(r=>{ trk[r.video_path]={ needsEye:!!(r.metrics&&r.metrics._needsEye), why:(r.metrics&&r.metrics._why)||'', auto:!!(r.metrics&&r.metrics._src==='auto-pre') }; }); }catch(e){}
+      (tr.data||[]).forEach(r=>{ trk[r.video_path]={ needsEye:!!(r.metrics&&r.metrics._needsEye), why:(r.metrics&&r.metrics._why)||'', auto:!!(r.metrics&&r.metrics._src==='auto-pre'), v:(r.metrics&&r.metrics._v)||1 }; }); }catch(e){}
   }
   const vRows=annQueue.slice(0,6).map((c,idx)=>{ const nw=!c.reviewed; const tk=trk[c.video_path];
     const pathTag = tk ? (tk.needsEye?`<span class="hr-path eye" title="${esc(tk.why||'Auto-tracking wasn\'t confident')} — re-detect or plot it by hand before you review">⚠ check path</span>`
@@ -10682,8 +10682,11 @@ async function renderHomeBand(){
   const card1=`<div class="home-card"><h3>📹 Video inbox <span class="hc-count ${waiting?'alert':''}">${waiting?waiting+' to review':(annQueue.length?'all reviewed':'0')}</span></h3>
     <div id="bpPreStatus"></div>
     ${vRows||'<div class="home-empty">No lift videos submitted yet.</div>'}${annQueue.length>6?'<div class="home-more" onclick="openClipReview()">All clips →</div>':''}</div>`;
-  // kick off background pre-computation for unreviewed clips that have no path yet
-  const toPre=annQueue.filter(c=>!c.reviewed && !trk[c.video_path]);
+  // kick off background pre-computation: clips with no path yet, plus paths an older background tracker made
+  // (the Friday report only trusts current ones). Unreviewed first, then anything filmed in the last 14 days.
+  const stale=c=>{ const tk=trk[c.video_path]; return !tk || (tk.auto && tk.v<PRE_VERSION); };
+  const recent=c=>c.logged_at && (Date.now()-new Date(c.logged_at).getTime())<14*864e5;
+  const toPre=annQueue.filter(c=>!c.reviewed && stale(c)).concat(annQueue.filter(c=>c.reviewed && recent(c) && stale(c)));
   if(toPre.length) setTimeout(()=>bpPrecomputeQueue(toPre), 1200);
 
   // ---- Card 2: Training status by team ----
