@@ -4473,7 +4473,15 @@ function bpComputeMetrics(){
   const sm=a=>a.map((_,i)=>{ const p=a[Math.max(0,i-1)],q=a[i],r=a[Math.min(a.length-1,i+1)]; return (p+q+r)/3; });
   const ts=pts.map(p=>p.t), Y=sm(pts.map(p=>p.y*H)), X=sm(pts.map(p=>p.x*W));
   const yFloor=Math.max.apply(null,Y), minY=Math.min.apply(null,Y);  // yFloor = lowest bar position (start/floor); minY = highest on screen
-  const iPeakAuto=Y.indexOf(minY);
+  // Auto peak = the top of the PULL, not the highest point in the window: a squat clean or snatch
+  // stands up afterwards and the bar ends higher than it peaked, so the window's highest point was
+  // the standing finish and the "catch" became wherever the bar was lowered. Start at the fastest
+  // upward moment and take the first top the bar falls from (2 cm) or stalls at; the catch is the lowest point
+  // after that before the bar starts back up (5 cm: rides out small bounces in the hole).
+  const tolPk=mpp?0.02/mpp:0.012*H, tolCt=mpp?0.05/mpp:0.03*H;
+  let iVup=0,vUp=-Infinity; for(let i=1;i<Y.length;i++){ const d=ts[i]-ts[i-1]; if(d<=0) continue; const v=(Y[i-1]-Y[i])/d; if(v>vUp){ vUp=v; iVup=i; } }
+  let iPeakAuto=iVup, yRef=Y[iVup], tRef=ts[iVup];
+  for(let i=iVup+1;i<Y.length;i++){ if(Y[i]<Y[iPeakAuto]) iPeakAuto=i; if(Y[i]<yRef-tolPk/2){ yRef=Y[i]; tRef=ts[i]; } if(Y[i]>Y[iPeakAuto]+tolPk || ts[i]-tRef>0.25) break; }   // stops at a 2 cm fall or a 0.25 s stall (power catch, then standing up)
   // peak vertical velocity (up = decreasing y)
   let peakPx=0; for(let i=1;i<Y.length;i++){ const d=ts[i]-ts[i-1]; if(d<=0) continue; const vy=(Y[i-1]-Y[i])/d; if(vy>peakPx) peakPx=vy; }
   // signed horizontal displacement vs start x; back (toward lifter) negative, forward (away off hip) positive.
@@ -4484,7 +4492,7 @@ function bpComputeMetrics(){
   // peak height + fixation (catch): auto, or pinned by the coach to a specific frame
   const nearIdx=t=>{ let bi=0,bd=1e9; for(let i=0;i<ts.length;i++){ const d=Math.abs(ts[i]-t); if(d<bd){bd=d;bi=i;} } return bi; };
   const iPeak=annS.pinPeakT!=null?nearIdx(annS.pinPeakT):iPeakAuto;
-  let iCatchAuto=iPeak,mY=-1; for(let i=iPeak;i<Y.length;i++){ if(Y[i]>mY){ mY=Y[i]; iCatchAuto=i; } }  // lowest point after the peak = where the bar settles
+  let iCatchAuto=iPeak; for(let i=iPeak+1;i<Y.length&&ts[i]-ts[iPeak]<=0.8;i++){ if(Y[i]>Y[iCatchAuto]) iCatchAuto=i; else if(Y[i]<Y[iCatchAuto]-tolCt) break; }  // lowest point within 0.8 s of the peak, before the bar comes back up (standing up / recovery); later than that is lowering the bar, not catching it
   const iCatch=annS.pinCatchT!=null?nearIdx(annS.pinCatchT):iCatchAuto;
   const m={ peak_px:peakPx, iPeak, iCatch,
     peakPt:{x:pts[iPeak].x,y:pts[iPeak].y}, catchPt:{x:pts[iCatch].x,y:pts[iCatch].y},
@@ -4784,7 +4792,7 @@ async function bpPersistTrack(){
    still saves, flagged `_needsEye`, so the coach is never silently handed a bad path. */
 // ~15-20s of work per clip, so cap the batch: the rest get picked up next time Home
 // loads rather than grinding for minutes. Never silently truncate — say what's left.
-const PRE_MAXW=480, PRE_STEP=1, PRE_MIN_LOCK=0.75, PRE_MAX_FRAMES=1200, PRE_VERSION=3, PRE_BATCH=6, PRE_MIN_AGREE=0.5;
+const PRE_MAXW=480, PRE_STEP=1, PRE_MIN_LOCK=0.75, PRE_MAX_FRAMES=1200, PRE_VERSION=4, PRE_BATCH=6, PRE_MIN_AGREE=0.5;
 let bpPreState={ running:false, cancel:false, done:0, flagged:0, total:0 };
 function bpPreGrab(v,cv,cx,w,h){
   cx.drawImage(v,0,0,w,h);
@@ -4871,11 +4879,12 @@ function bpDetTrack(dets,w,h,fps){
     // near and far plates are both in view on angled clips: stay on the one we're following
     // (closest to the last position, and the same size)
     if(prev && i-prevI<=fps*0.5){ best=c.map(d=>({d,dist:Math.hypot(d.cx-prev.cx,d.cy-prev.cy),cost:Math.hypot(d.cx-prev.cx,d.cy-prev.cy)/S+2.5*Math.abs(d.sz-prev.sz)/S})).sort((a,b)=>a.cost-b.cost)[0];
-      if(best.dist>S*(0.6+0.5*(i-prevI))) continue; best=best.d; }
+      if(best.dist>S*(0.6+0.5*(i-prevI)) || Math.abs(best.d.cx-prev.cx)>S*(0.5+0.08*(i-prevI))) continue; best=best.d; }
+    else if(prev){ best=c.filter(d=>Math.abs(d.cx-prev.cx)<=1.5*S).sort((a,b)=>b.s-a.s)[0]; if(!best) continue; }   // re-acquire: same plate (near/far plates sit 1+ m apart on screen)
     else best=c.sort((a,b)=>b.s-a.s)[0];
     pos[i]={t:i/fps,x:best.cx/w,y:best.cy/h}; prev=best; prevI=i; locked++;
   }
-  const pts=pos.filter(Boolean); if(pts.length<6) return {error:'too-short'};
+  const pts=bpCleanTrack(pos.filter(Boolean),w,PLATE_M/S); if(pts.length<6) return {error:'too-short'};
   const seedR=S/2/w, mpp=PLATE_M/S;
   const ys=pts.map(p=>p.y*h), xs=pts.map(p=>p.x*w);
   const travel=(Math.max(...ys)-Math.min(...ys))*mpp, drift=(Math.max(...xs)-Math.min(...xs))*mpp;
@@ -5009,24 +5018,51 @@ function bpSegmentReps(pts,mpp,H){
   const h=h0.map((_,i)=>{ let s=0,c=0; for(let k=Math.max(0,i-2);k<=Math.min(n-1,i+2);k++){ s+=h0[k]; c++; } return s/c; });
   const drop=new Array(n).fill(false);
   for(let i=1;i<n;i++){ const dt=t[i]-t[i-1]; if(dt>0&&dt<0.2&&(h[i-1]-h[i])/dt>2.5) drop[i]=true; }
+  const ok=k=>k<n && !drop[k] && t[k]-t[k-1]<0.25;        // continuous: no free fall, no tracking gap
   const reps=[]; let from=0;
   for(let i=0;i<n;i++){
     if(i<from) continue;
     let lo=true; for(let k=i-1;k>=0&&t[i]-t[k]<=0.4;k--) if(h[k]<h[i]){ lo=false; break; }
     if(lo) for(let k=i+1;k<n&&t[k]-t[i]<=0.4;k++) if(h[k]<h[i]){ lo=false; break; }
     if(!lo) continue;
-    let j=i;
-    for(let k=i+1;k<n && t[k]-t[i]<=2.5 && !drop[k] && t[k]-t[k-1]<0.25; k++){ if(h[k]>h[j]) j=k; if(h[k]<h[j]-0.2) break; }
-    if(h[j]-h[i]<0.3) continue;
-    reps.push({ i, j, a:t[i], tPeak:t[j], hStart:h[i], hTop:h[j] });
-    from=j+1;
+    // lift-off: the bar leaves the low by 3 cm (it may sit there a while first)
+    let a=-1; for(let k=i+1; ok(k) && t[k]-t[i]<=8; k++){ if(h[k]<h[i]-0.01) break; if(h[k]>h[i]+0.03){ a=k; break; } }
+    if(a<0) continue;
+    const a0=a; while(a>i && h[a-1]>h[i]+0.01) a--;
+    // top of the pull: where the bar stops going up (falls 2 cm, or gains < 1 cm in 0.25 s), not the
+    // standing finish after a squat or power catch
+    let j=a0, k=a0+1, ref=h[a0], tRef=t[a0];
+    for(; ok(k) && t[k]-t[a0]<=3; k++){
+      if(h[k]>h[j]) j=k;
+      if(h[k]>ref+0.01){ ref=h[k]; tRef=t[k]; }
+      if(h[k]<h[j]-0.02 || (t[k]-tRef>0.25 && h[j]-h[i]>=0.1)) break; }
+    if(h[j]-h[i]<0.3){ from=a; continue; }
+    // catch: lowest point after the top, before the bar comes back up 5 cm
+    let c=j; for(k=j+1; ok(k) && t[k]-t[j]<=0.8; k++){ if(h[k]<h[c]) c=k; else if(h[k]>h[c]+0.05) break; }
+    // recovery: a slow rise straight out of the catch is the athlete standing up with the bar. It belongs
+    // to this rep, never a rep of its own (a jerk drive out of the dip is fast, > 1 m/s, and stays separate)
+    let e=c;
+    if(c>j){ let top=c, pv=0;
+      for(k=c+1; ok(k) && t[k]-t[c]<=3; k++){ if(h[k]>h[top]){ top=k; const v=(h[k]-h[k-1])/(t[k]-t[k-1]); if(v>pv) pv=v; } else if(h[k]<h[top]-0.03) break; }
+      if(top>c && h[top]-h[c]>=0.05 && pv<1.0) e=top; }
+    reps.push({ i:a, j, c, e, a:t[a], tPeak:t[j], hStart:h[a], hTop:h[j] });
+    from=e+1;
   }
   for(let r=0;r<reps.length;r++){
     const R=reps[r], nextA=r+1<reps.length?reps[r+1].a:Infinity;
-    let e=R.j; while(e+1<n && !drop[e+1] && t[e+1]<nextA && t[e+1]-t[R.j]<=1.0 && t[e+1]-t[e]<0.25) e++;
-    R.win={ a:Math.max(t[0], R.a-0.2, r?reps[r-1].win.b:-1), b:t[e] };
+    let e=R.e; while(e+1<n && !drop[e+1] && t[e+1]<nextA && t[e+1]-t[R.e]<=0.5 && t[e+1]-t[e]<0.25) e++;
+    R.win={ a:Math.max(t[0], R.a-0.3, r?reps[r-1].win.b:-1), b:t[e] };
   }
   return reps;
+}
+// Drop tracked points that sit far off the plate's line of travel: the bar moves mostly up and down,
+// so a point more than 0.6 m sideways from where the plate spends the clip is the tracker sitting on the
+// OTHER plate (near/far plate swap after a gap) or on something else in the frame.
+function bpCleanTrack(pts,W,mpp){
+  if(!pts||pts.length<10||!W||!mpp) return pts;
+  const xs=pts.map(p=>p.x*W).sort((a,b)=>a-b), xm=xs[Math.floor(xs.length/2)], lim=0.6/mpp;
+  const o=pts.filter(p=>Math.abs(p.x*W-xm)<=lim);
+  return o.length>=Math.max(10,0.5*pts.length)?o:pts;
 }
 // per-movement metrics off the current annS track; leaves annS's own window/metrics untouched
 function bpComputeReps(){
@@ -5200,6 +5236,17 @@ async function bpSaveTrack(){
   if(!annS||annS.readOnly) return;
   if(!annS.track||annS.track.length<2){ bpHint('Track the bar first.', true); return; }
   if(!VTRACKS_READY){ await bpPersistTrack(); bpHint('Saved locally (run migration 30 for cloud).'); return; }
+  // A rep button picks the window. If the rep on screen is a minor movement (or one the numbers can't be
+  // trusted on), the clip's headline numbers come from the main lift instead: they feed reports and the athlete.
+  const R=annS._autoWin&&annS.win?bpRepsEnsure():null;
+  if(R&&R.rows.length>1){
+    const rise=r=>r.hTop-r.hStart, w=annS.win, cur=R.rows.find(r=>Math.abs(w.a-r.a)<0.05&&Math.abs(w.b-r.b)<0.05);
+    const main=R.rows.filter(r=>r.ok).sort((p,q)=>rise(q)-rise(p))[0];
+    if(cur&&main&&cur!==main&&(!cur.ok||rise(cur)<0.6*rise(main))){
+      annS.win={a:main.a,b:main.b}; annS.pinPeakT=null; annS.pinCatchT=null; bpComputeMetrics(); bpRender(); vstRedraw();
+      if(typeof vstTrimUI==='function') vstTrimUI();
+    }
+  }
   const btn=document.getElementById('bpSave'); if(btn){ btn.style.pointerEvents='none'; btn.textContent='Saving…'; }
   const res=await bpPersistTrack();
   if(btn){ btn.style.pointerEvents=''; btn.textContent='Save bar path'; }
@@ -5218,6 +5265,7 @@ async function bpLoadTrack(path){
   if(!payload){ try{ const ls=localStorage.getItem('vtrk:'+path); if(ls) payload=JSON.parse(ls); }catch(e){} }
   if(payload&&annS&&Array.isArray(payload.points)&&payload.points.length){
     annS.track=payload.points; annS.trackId=id||null; annS.scale=payload.scale_m_per_px||null; annS.metrics=payload.metrics||null;
+    if(!annS.readOnly&&annS.scale&&annS.metrics&&annS.metrics._trackW) annS.track=bpCleanTrack(annS.track,annS.metrics._trackW,annS.scale);   // older saves can hold a near/far plate swap
     if(annS.metrics&&annS.metrics._load!=null) annS._load=annS.metrics._load;   // load the coach used for force/power
     if(annS.metrics&&annS.metrics.facing) annS.facing=annS.metrics.facing;
     if(annS.metrics&&annS.metrics.win) annS.win=annS.metrics.win;   // coach's trim window
