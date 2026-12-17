@@ -4345,6 +4345,7 @@ async function bpRunTrack(){
   const probe=vstGrabGray(v);
   if(probe&&probe.error==='cors'){ bpHint('Can’t read this clip’s pixels (its host blocks cross-origin), so tracking is unavailable here. Annotation still works.', true); return; }
   annS._tracking=true;
+  const coachWin=(annS.win&&!annS._autoWin)?{a:annS.win.a,b:annS.win.b}:null;   // a trim the coach set before tracking wins over the auto window
   const start=(annS.seedT!=null)?annS.seedT:v.currentTime;   // the frame where the bar was seeded
   const end=v.duration||start;
   const dt=1/(annS.fps||30);
@@ -4383,13 +4384,18 @@ async function bpRunTrack(){
   }
   if(pw) pw.style.display='none';
   annS.track=bpSmoothPath(pts); annS._trackW=W; annS._trackH=H; annS._tracking=false; annS._lost=lostStreak;
-  bpComputeMetrics(); bpRender(); bpSteps(); vstRedraw();
+  // Isolate the lift: with no coach trim, keep only the lift itself (biggest rise, cut before the
+  // bar is dropped or lowered and before the tracker wanders after it). Tap "All" or drag the
+  // in/out handles to see the whole clip again.
+  annS.win=coachWin; annS._autoWin=false; bpComputeMetrics();
+  if(!coachWin&&annS.scale){ const w=bpAutoWin(annS.track,annS.scale,H); if(w){ annS.win=w; annS._autoWin=true; if(typeof vstTrimUI==='function') vstTrimUI(); bpComputeMetrics(); } }
+  bpRender(); bpSteps(); vstRedraw(); if(typeof vstSyncScrub==='function') vstSyncScrub();
   bpHint(annS.scale?'Tracked — circle-locked to the plate. Scrub to replay; re-detect any frame to fix a slip.':'Tracked — couldn’t read plate size; tap 📏 to set scale for cm & m/s.');
 }
 // analysis window (trim): everything downstream uses only the points inside it, re-zeroed to its first point
 function bpWinPts(){ const t=annS&&annS.track; if(!t) return t; const w=annS.win; if(!w) return t;
   const o=t.filter(p=>p.t>=w.a-1e-6&&p.t<=w.b+1e-6); return o.length>=3?o:t; }
-function vstSetTrim(which,tt){ if(!annS) return; const v=document.getElementById('vstVid'); const dur=(v&&v.duration)||tt;
+function vstSetTrim(which,tt){ if(!annS) return; annS._autoWin=false; const v=document.getElementById('vstVid'); const dur=(v&&v.duration)||tt;
   let w=annS.win?{a:annS.win.a,b:annS.win.b}:{a:0,b:dur}; w[which]=tt;
   if(w.b-w.a<0.1){ if(which==='a') w.b=Math.min(dur,w.a+0.1); else w.a=Math.max(0,w.b-0.1); }
   annS.win=w; vstTrimUI(); bpComputeMetrics(); bpRender(); vstRedraw();
@@ -4953,7 +4959,7 @@ function bpRepsRender(){
 }
 window.bpRepGo=(i)=>{
   if(!annS) return; const R=bpRepsEnsure(); const r=i>=0&&R?R.rows[i]:null;
-  annS.win=r?{a:r.a,b:r.b}:null;
+  annS.win=r?{a:r.a,b:r.b}:null; annS._autoWin=true;
   const v=document.getElementById('vstVid'); if(v){ v.pause(); v.currentTime=r?r.a:0; }
   if(typeof vstTrimUI==='function') vstTrimUI();
   bpComputeMetrics(); bpRender(); vstRedraw(); if(typeof vstSyncScrub==='function') vstSyncScrub();
