@@ -1015,6 +1015,9 @@
   .exadd-form input,.exadd-form select{background:#0e151c;border:1px solid var(--line);border-radius:8px;padding:9px 11px;color:var(--text);font-size:13px}
   .teamsel{background:#1b2530;border:1px solid var(--line);border-radius:12px;color:var(--text);font-size:11.5px;font-weight:700;padding:4px 8px;cursor:pointer}
   .teamsel:focus{outline:none;border-color:var(--accent2)}
+.stsel.st-active{color:var(--good)} .stsel.st-returning{color:var(--accent2)} .stsel.st-injured{color:var(--bad)} .stsel.st-hold{color:var(--warn)} .stsel.st-archived{color:var(--muted)}
+.stsel option{color:var(--text)}
+table.roster tr.rarch td{opacity:.55}
   .ccard .extools{display:flex;gap:14px;flex-wrap:wrap}
   .ccard .extool{font-size:11.5px;font-weight:700;cursor:pointer;color:var(--accent2)}
   .ccard .extool:hover{text-decoration:underline}
@@ -5493,7 +5496,12 @@ async function probeLoadNorms(){
 }
 async function probeTickets(){ const { error } = await sb.from('tickets').select('id').limit(1); TICKETS_READY = !error; }
 let INV_READY=false; async function probeInvited(){ try{ const { error } = await sb.from('profiles').select('invited').limit(1); INV_READY = !error; }catch(e){ INV_READY=false; } }
-function athCols(base){ return base+(INV_READY?',invited':''); }
+function athCols(base){ return base+(INV_READY?',invited':'')+',bio'; }
+// Athlete status — kept in profiles.bio.status (no schema change). No status = Active.
+// Archived athletes drop out of every coach list/picker and team stamping; their history stays.
+const ATH_STATUS=[['active','Active'],['returning','Returning'],['injured','Injured'],['hold','On Hold'],['archived','Archived']];
+function athStatus(a){ const s=a&&a.bio&&a.bio.status; return ATH_STATUS.some(x=>x[0]===s)?s:'active'; }
+function setCoachAthletes(rows){ coachState.allAthletes=rows||[]; coachState.athletes=coachState.allAthletes.filter(a=>athStatus(a)!=='archived'); }
 async function probeFederation(){ const { error } = await sb.from('profiles').select('federation').limit(1); FED_READY = !error; }
 async function probeANotes(){ const { error } = await sb.from('sessions').select('athlete_notes').limit(1); ANOTES_READY = !error; if(ANOTES_READY && SESSION_SELECT.indexOf('athlete_notes')<0) SESSION_SELECT += ',athlete_notes'; }
 let BRIEFS_READY=false;   // coach_briefs table (migration 51) → coach note at the top of the athlete's day
@@ -6570,7 +6578,7 @@ let dashState={ tab:'dash', range:'1y', mode:'athlete', athleteId:null, teamId:'
 async function ensureDashRoster(){
   const a=coachState.athletes;
   if(!a || !a.length || a.some(x=>x.team_id===undefined)){
-    const r=await sb.from('profiles').select(athCols('id,full_name,team_id')).eq('role','athlete').order('full_name'); if(!r.error) coachState.athletes=r.data||[];
+    const r=await sb.from('profiles').select(athCols('id,full_name,team_id')).eq('role','athlete').order('full_name'); if(!r.error) setCoachAthletes(r.data);
   }
   if(conState._teams==null){ const { data }=await sb.from('teams').select('*').order('name'); conState._teams=data||[]; }
 }
@@ -8443,7 +8451,7 @@ window.renderReports=async()=>{
   app.innerHTML = chrome + `<div class="spin">Loading reports…</div>`;
   if(!(await requireSession())) return;
   if(!coachState.athletes || !coachState.athletes.length){
-    const r=await sb.from('profiles').select(athCols('id,full_name')).eq('role','athlete').order('full_name'); coachState.athletes=r.data||[];
+    const r=await sb.from('profiles').select(athCols('id,full_name')).eq('role','athlete').order('full_name'); setCoachAthletes(r.data);
   }
   const aths=coachState.athletes||[];
   if(!aths.length){ app.innerHTML = chrome + `<div class="card con-empty"><h2 style="margin:0 0 6px;color:var(--text)">Reports</h2><div>No athletes yet — add one from the Console, then build them a report.</div></div>`; return; }
@@ -9996,7 +10004,7 @@ async function renderCoach(){
   if(!(await requireSession())) return;
   loadExLib();
   const { data: athletes } = await sb.from('profiles').select(athCols('id,full_name')).eq('role','athlete').order('full_name');
-  coachState.athletes = athletes||[];
+  setCoachAthletes(athletes);
   coachState.selected = coachState.athletes[0] ? coachState.athletes[0].id : null;
   // realtime: refresh the panel whenever any log changes
   if(coachChan) sb.removeChannel(coachChan);
@@ -10436,7 +10444,7 @@ async function renderConsole(){
     if(athIds.length){ const { data: profs } = await sb.from('profiles').select('id,team_id').in('id', athIds);
       const tmap={}; (profs||[]).forEach(p=>tmap[p.id]=p.team_id); athletes.forEach(a=>a.team_id=tmap[a.id]||null); }
   }
-  const needsAttn=athletes.filter(a=>!upcomingByAth[a.id]).length;
+  const needsAttn=athletes.filter(a=>!upcomingByAth[a.id] && athStatus(a)!=='hold').length;
   const activePrograms=athletes.filter(a=>upcomingByAth[a.id]).length;
   let gymName='Your gym';
   try{ const { data: g } = await sb.from('gyms').select('name').eq('id', me_.gym_id).single(); if(g&&g.name) gymName=g.name; }catch(e){}
@@ -10571,6 +10579,7 @@ async function renderRoster(host){
       <input class="csearch" id="rosterSearch" placeholder="Search athletes by name…" value="${esc(conState.rosterQ)}" oninput="conState.rosterQ=this.value;renderRosterTable()">
       ${teamFilter}
       ${progFilter}
+      <span id="rosterArchHost"></span>
       <span class="cbtn" onclick="conAddAthlete()">+ Add athlete</span>
     </div>
     <div id="rosterTableHost"></div>`;
@@ -10588,7 +10597,12 @@ function renderRosterTable(){
   const host=document.getElementById('rosterTableHost'); if(!host) return;
   const st=conState._stats||{lastByAth:{},rdyByAth:{},upcomingByAth:{},maxFutureByAth:{}};
   const q=(conState.rosterQ||'').toLowerCase();
-  let list=(coachState.athletes||[]).filter(a=>!q||a.full_name.toLowerCase().indexOf(q)>-1);
+  const nArch=(coachState.allAthletes||[]).filter(a=>athStatus(a)==='archived').length;
+  if(!nArch) conState.rosterShowArch=false;
+  const ah=document.getElementById('rosterArchHost');
+  if(ah) ah.innerHTML = nArch ? `<span class="cchip ${conState.rosterShowArch?'on':''}" onclick="conState.rosterShowArch=!conState.rosterShowArch;renderRosterTable()" title="Archived athletes are hidden everywhere; their history is kept">${conState.rosterShowArch?'Hide':'Show'} archived (${nArch})</span>` : '';
+  const src=conState.rosterShowArch ? (coachState.allAthletes||[]) : (coachState.athletes||[]);
+  let list=src.filter(a=>!q||a.full_name.toLowerCase().indexOf(q)>-1);
   if(conState.rosterTeam) list=list.filter(a=>a.team_id===conState.rosterTeam);
   if(conState.rosterProg) list=list.filter(a=>(conState._assigns||[]).some(x=>x.athlete_id===a.id && x.program_id===conState.rosterProg));
   // sort
@@ -10607,15 +10621,15 @@ function renderRosterTable(){
   const th=(c,lbl,extra)=>`<th class="rsort${so.col===c?' on':''}" onclick="event.stopPropagation();rosterSortBy('${c}')"${extra||''}>${lbl}<span class="sc">${arrow(c)}</span></th>`;
   const rows=list.map(a=>{
     const rdy=st.rdyByAth[a.id];
-    const rw=rosterRunway(a,st);
-    const rwHtml = rw<0 ? '<span class="dt-flag attention">none</span>'
+    const rw=rosterRunway(a,st), ast=athStatus(a);
+    const rwHtml = (ast==='hold'||ast==='archived') ? `<span class="sub">${ast==='hold'?'on hold':'—'}</span>` : rw<0 ? '<span class="dt-flag attention">none</span>'
       : `<b style="color:${rw===0?'var(--bad)':(rw<7?'var(--warn)':'var(--good)')}">${rw}d</b>`;
     const ps=rosterProgsFor(a.id);
     const progHtml = ps.length ? `<div class="rprogs">${ps.map(x=>`<span class="rprog-chip">${esc(x.name)}<i>${esc(x.pr.label)}</i></span>`).join('')}</div>` : '<span class="sub">—</span>';
-    return `<tr onclick="conOpenAthlete('${a.id}')">
+    return `<tr class="${ast==='archived'?'rarch':''}" onclick="conOpenAthlete('${a.id}')">
       <td><div class="rname"><span class="rava" style="background:${avColor(a.full_name)}">${esc(initials(a.full_name))}</span><div><b>${esc(a.full_name)}</b></div></div></td>
       <td>${teamCell(a)}</td>
-      <td>${a.invited?'<span class="sdot inv" title="Invite sent — their program moves to their login when they sign up"><i></i>invited</span>':'<span class="sdot active"><i></i>active</span>'}</td>
+      <td>${statusCell(a)}${a.invited?' <span class="sdot inv" title="Invite sent — their program moves to their login when they sign up"><i></i>invited</span>':''}</td>
       <td>${progHtml}</td>
       <td>${relTime(st.lastByAth[a.id])}</td>
       <td>${rwHtml}</td>
@@ -10635,6 +10649,26 @@ window.conSetTeam=async(athId, teamId)=>{
   const res=await sb.from('profiles').update({team_id: teamId||null}).eq('id', athId).select();
   if(res.error){ toast('Could not assign team — '+res.error.message); return; }
   const a=(coachState.athletes||[]).find(x=>x.id===athId); if(a) a.team_id=teamId||null;
+};
+function statusCell(a){
+  const cur=athStatus(a);
+  const opts=ATH_STATUS.map(([v,l])=>`<option value="${v}"${cur===v?' selected':''}>${l}</option>`).join('');
+  return `<select class="teamsel stsel st-${cur}" onclick="event.stopPropagation()" onchange="conSetStatus('${a.id}',this.value)" title="Athlete status">${opts}</select>`;
+}
+window.conSetStatus=async(athId, status)=>{
+  const pr=await sb.from('profiles').select('bio').eq('id',athId).maybeSingle();
+  if(pr.error){ toast('Could not change status — '+pr.error.message); renderRosterTable(); return; }
+  const bio=Object.assign({}, (pr.data&&pr.data.bio)||{});
+  if(status==='active') delete bio.status; else bio.status=status;
+  bio.status_at=iso(new Date());
+  const res=await sb.from('profiles').update({bio}).eq('id',athId).select('id');
+  if(res.error || !(res.data||[]).length){ toast('Could not change status'+(res.error?' — '+res.error.message:'')); renderRosterTable(); return; }
+  const all=coachState.allAthletes||coachState.athletes||[];
+  const a=all.find(x=>x.id===athId); if(a) a.bio=bio;
+  setCoachAthletes(all);
+  const nm=a?a.full_name.split(' ')[0]:'Athlete';
+  if(status==='archived') toast(nm+' archived — hidden from your lists, history kept. "Show archived" to bring them back.');
+  renderRosterTable();
 };
 /* ---- TEAMS tab ---- */
 function teamAthCount(tid){ return (coachState.athletes||[]).filter(a=>a.team_id===tid).length; }
@@ -11900,7 +11934,10 @@ function pvRenderDay(host){
     </div>
     ${exs}`;
 }
-window.conOpenAthlete=(id)=>{ ed=null; cw=null; coachState.selected=id; coachGo('coach'); };
+window.conOpenAthlete=(id)=>{ ed=null; cw=null;
+  // an archived athlete opened from "Show archived": put them back in the working list for this visit only
+  if(!(coachState.athletes||[]).some(a=>a.id===id)){ const a=(coachState.allAthletes||[]).find(x=>x.id===id); if(a) coachState.athletes=(coachState.athletes||[]).concat([a]); }
+  coachState.selected=id; coachGo('coach'); };
 /* ================= ANNUAL PLAN (macrocycle timeline + calendar) ================= */
 const PHASE_KINDS=[['exposure','Exposure','#3c9ee8'],['comprehension','Comprehension','#3ec97a'],['ascension','Ascension','#e8b13c'],['summit','Summit','#e8643c'],['realization','Realization','#e85c5c'],['transition','Transition','#3a4654']];
 // Chris's macrocycle bands (exact color spec). Training phase = 3 broad blocks; Sub-phase = 5 finer ones.
@@ -11949,7 +11986,7 @@ async function loadPlan(){
   if(!planIsAth()){ const a=coachState.athletes;
     if(!a || !a.length || a.some(x=>x.team_id===undefined)){
       const r=await sb.from('profiles').select(athCols('id,full_name,team_id')).eq('role','athlete').order('full_name');
-      if(!r.error) coachState.athletes=r.data||[];
+      if(!r.error) setCoachAthletes(r.data);
     } }
   const ph=await sb.from('plan_phases').select('*').order('start_date');
   const cp=await sb.from('competitions').select('*').order('comp_date');
@@ -12898,7 +12935,7 @@ window.conGenInvite=async ()=>{
 // refresh the coach's athlete list everywhere it's cached, then repaint the roster if it's open
 async function invRosterReload(){
   const r=await sb.from('profiles').select(athCols('id,full_name,team_id')).eq('role','athlete').order('full_name');
-  if(!r.error) coachState.athletes=r.data||[];
+  if(!r.error) setCoachAthletes(r.data);
   try{ if(document.getElementById('rosterTableHost')) renderRosterTable(); }catch(e){}
 }
 window.conRefreshInvites=async()=>paintAddAthlete(await loadInvites());
@@ -13482,8 +13519,8 @@ function schedGets(sched, tags){ return sched!=='own' && (!tags || !tags.length 
 function schedLbl(s){ return s==='own'?'Own program':s+'×'; }
 function tagsLbl(tags){ return (!tags||!tags.length) ? 'all' : TEAM_SCHEDS.filter(t=>tags.includes(t)).map(t=>t+'×').join(' · '); }
 async function teamRoster(teamId){
-  const r=await sb.from('profiles').select('id,full_name,team_id'+(TD_READY?',train_schedule':'')).eq('role','athlete').eq('team_id',teamId).order('full_name');
-  const rows=r.error?[]:(r.data||[]);
+  const r=await sb.from('profiles').select('id,full_name,team_id,bio'+(TD_READY?',train_schedule':'')).eq('role','athlete').eq('team_id',teamId).order('full_name');
+  const rows=(r.error?[]:(r.data||[])).filter(a=>athStatus(a)!=='archived');
   rows.forEach(x=>{ const a=(coachState.athletes||[]).find(y=>y.id===x.id); if(a) a.train_schedule=x.train_schedule; });   // keep the shared roster in step
   return rows;
 }
