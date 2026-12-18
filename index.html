@@ -402,6 +402,11 @@
   .bp-rep.on{border-color:var(--accent2);color:var(--accent2)}
   .bp-rep.warn{opacity:.6}
   .bp-tile{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 8px}
+  .bp-tile.band-opt{border-color:#2f9e5f;box-shadow:inset 3px 0 0 #2f9e5f}
+  .bp-tile.band-ok{border-color:#c99a2e;box-shadow:inset 3px 0 0 #c99a2e}
+  .bp-tile.band-fix{border-color:#d0504a;box-shadow:inset 3px 0 0 #d0504a}
+  .bp-norm{grid-column:1/-1;font-size:11.5px;color:var(--muted);padding:2px 2px 0}
+  .bp-norm b{color:var(--text)}
   .bp-tile .bp-v{font-size:15px;font-weight:700;color:var(--text);font-variant-numeric:tabular-nums}
   .bp-tile .bp-l{font-size:10px;text-transform:uppercase;letter-spacing:.03em;color:var(--muted);margin-top:1px}
   .bp-phases{grid-column:1/-1;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 8px;margin-top:2px}
@@ -3700,6 +3705,7 @@ async function openAnnStudio(path, meta){
   if(annS.athleteId){ try{ const ph=await sb.from('profiles').select('height_cm').eq('id',annS.athleteId).maybeSingle(); if(ph.data&&ph.data.height_cm) annS._athHeightCm=parseFloat(ph.data.height_cm); }catch(e){} }   // for relative-height (H%/L%) metrics
   await loadAnnNotes(path);
   await bpLoadTrack(path);
+  if(!ro) bpLoadNorm();   // the athlete's own norm for this exercise (async; tiles re-render when it lands)
   if(!ro) rvInitAssign();
 }
 function closeAnnStudio(){ vstRecCleanup(); if(annS){ if(annS._ro) annS._ro.disconnect(); if(annS._gro) annS._gro.disconnect(); } const h=document.getElementById('annStudio'); if(h){ const v=h.querySelector('#vstVid'); if(v) v.pause(); h.classList.remove('on'); h.innerHTML=''; } annS=null; clipRevRefreshReviewed(); }
@@ -4541,6 +4547,13 @@ function bpComputeMetrics(){
   m.X1Pt={x:pts[iX1].x,y:pts[iX1].y}; m.X2Pt={x:pts[iX2].x,y:pts[iX2].y};
   m.traj=bpTrajType(h.slice(iLift,iCatch+1),tol);
   if(mpp){ m.X1_m=m.X1_px*mpp; m.X2_m=m.X2_px*mpp; m.Xloop_m=m.Xloop_px*mpp; m.Xnet_m=m.Xnet_px*mpp; }
+  // filmed at an angle: forward/back travel shows up shortened by cos(angle) — scale it back (heights are unaffected).
+  // Past ~45° the correction is too large to trust, so the X numbers are kept but flagged.
+  const asp=annS._aspect; m._aspect=asp!=null?+asp.toFixed(2):null; m._xSteep=false;
+  if(mpp&&asp!=null&&asp<BP_ASPECT_OK){
+    if(asp>=BP_ASPECT_MIN){ m.X1_m/=asp; m.X2_m/=asp; m.Xloop_m/=asp; m.Xnet_m/=asp; }
+    else m._xSteep=true;
+  }
   annS.metrics=m;
 }
 // ---- manual joint-angle log: coach draws a 3-point ∠, we capture its degrees + the frame, persist with the clip ----
@@ -4575,6 +4588,67 @@ function jaRender(){
   if(!has){ list.innerHTML=(annS&&!annS.readOnly)?'<div class="ja-empty">No angles logged yet.</div>':''; return; }
   list.innerHTML=annS.jointAngles.map((a,i)=>`<div class="ja-row"><span class="ja-deg">${a.deg}°</span><span class="ja-lbl">${esc(a.label)}</span><span class="ja-t" onclick="jaSeek(${a.t})" title="Jump to this frame">${vstFmt(a.t)}</span>${annS.readOnly?'':`<span class="ja-del" onclick="jaDelete(${i})" title="Remove">🗑</span>`}</div>`).join('');
 }
+// ---- Technique grading: research bands + the athlete's own norm (Chris, Dec 17) ----
+// Bands = doc "Bar path standards from the research": snatch X from Cunanan 2020 (ETSU, elite mean ±1 SD optimal,
+// ±2 SD acceptable); heights as % of the lifter's height + clean X1 from the Weightlifting Encyclopedia (Roman).
+// Same numbers as the Friday query Shared/Weekly Drafting/video_triad.sql — change both together.
+// X values in cm, heights in % of standing height. Variants (hang, block, power…) get own-norm only.
+const BP_BANDS={
+  snatch:{ X1:[[3,9],[0,12]], X2:[[0,6],[0,9]], Xloop:[[6,16],[3,20]], peak:[[68,78],[64,82]], catch:[[62,70],[58,74]], drop:[[5,9],[3,11]] },
+  clean: { X1:[[3,10],[0,13]], peak:[[55,65],[51,69]], catch:[[40,48],[36,52]], drop:[[14,18],[12,20]] } };
+function bpLiftKind(name){
+  const n=(name||'').toLowerCase(); if(!n||/pull|deadlift|press|balance|overhead squat|ohs|push|drop|high|jerk|thruster/.test(n)) return null;
+  const lift=/snatch/.test(n)?'snatch':(/clean/.test(n)?'clean':null); if(!lift) return null;
+  return { lift, variant:/hang|power|block|pause|tall|muscle|knee|hip/.test(n) };
+}
+function bpBand(key,v){
+  const k=annS&&bpLiftKind(annS.exercise); if(!k||k.variant||v==null||!isFinite(v)) return '';
+  const b=BP_BANDS[k.lift][key]; if(!b) return '';
+  return (v>=b[0][0]&&v<=b[0][1])?'band-opt':((v>=b[1][0]&&v<=b[1][1])?'band-ok':'band-fix');
+}
+// the numbers a clip is graded on: X in cm (angle-corrected), heights in % of the lifter's height
+function bpGradeVals(m,ht){
+  if(!m) return {};
+  const pct=v=>(ht&&v!=null)?100*v*100/ht:null, okX=!m._xSteep;
+  return { X1:okX&&m.X1_m!=null?m.X1_m*100:null, X2:okX&&m.X2_m!=null?m.X2_m*100:null, Xloop:okX&&m.Xloop_m!=null?m.Xloop_m*100:null,
+           peak:m.peakUnseen?null:pct(m.peak_h_m), catch:m.catchUnseen?null:pct(m.catch_h_m),
+           drop:(m.peakUnseen||m.catchUnseen||m.peak_h_m==null||m.catch_h_m==null)?null:pct(m.peak_h_m-m.catch_h_m) };
+}
+// own norm = median of this athlete's trusted, made clips of the same exercise in the last 8 weeks (6+ needed).
+// Off norm = more than 3 cm / 3 points away (smallest real rep-to-rep change, Sandau 2023).
+async function bpLoadNorm(){
+  const S=annS; if(!S||!S.athleteId||!S.exercise||!VTRACKS_READY||!bpLiftKind(S.exercise)) return;
+  try{
+    const since=new Date(Date.now()-56*864e5).toISOString();
+    const ls=await sb.from('logged_sets').select('video_path,prescribed_set_id,miss').eq('athlete_id',S.athleteId).not('video_path','is',null).gte('logged_at',since).limit(400);
+    const rows=(ls.data||[]).filter(r=>r.video_path!==S.path&&r.prescribed_set_id&&!(r.miss>0)); if(!rows.length){ S._norm={n:0}; return; }
+    const ps=await sb.from('prescribed_sets').select('id,exercise_id').in('id',[...new Set(rows.map(r=>r.prescribed_set_id))]);
+    const exIds=[...new Set((ps.data||[]).map(r=>r.exercise_id))];
+    const pe=exIds.length?await sb.from('prescribed_exercises').select('id,name').in('id',exIds):{data:[]};
+    const want=(S.exercise||'').trim().toLowerCase();
+    const sameEx=new Set((pe.data||[]).filter(e=>(e.name||'').trim().toLowerCase()===want).map(e=>e.id));
+    const setOk=new Set((ps.data||[]).filter(r=>sameEx.has(r.exercise_id)).map(r=>r.id));
+    const paths=rows.filter(r=>setOk.has(r.prescribed_set_id)).map(r=>r.video_path);
+    if(!paths.length){ S._norm={n:0}; return; }
+    const vt=await sb.from('video_tracks').select('video_path,scale_m_per_px,metrics').in('video_path',paths.slice(0,200));
+    const ht=S._athHeightCm, vals=[];
+    (vt.data||[]).forEach(t=>{ const m=t.metrics||{};
+      const trusted=t.scale_m_per_px && (m._src==='auto' || ((m._v||1)>=PRE_VERSION && !m._needsEye)) && (m.peak_vel==null||m.peak_vel<=3.5) && (m.peak_h_m==null||m.peak_h_m<=2.0);
+      if(trusted) vals.push(bpGradeVals(m,ht)); });
+    const med=k=>{ const a=vals.map(v=>v[k]).filter(v=>v!=null&&isFinite(v)).sort((x,y)=>x-y); return a.length?a[Math.floor(a.length/2)]:null; };
+    S._norm={ n:vals.length, X1:med('X1'), X2:med('X2'), Xloop:med('Xloop'), peak:med('peak'), catch:med('catch'), drop:med('drop') };
+  }catch(e){ S._norm=null; }
+  if(annS===S && typeof bpRender==='function') bpRender();
+}
+function bpNormLine(m){
+  const S=annS, N=S&&S._norm; if(!N||!bpLiftKind(S.exercise)) return '';
+  const who=(S.meta&&S.meta.athName)?esc(String(S.meta.athName).split(/\s+/)[0])+'’s':'their';
+  if(N.n<6) return `<div class="bp-norm">Own norm: building (${N.n} trusted clip${N.n===1?'':'s'} of this exercise in 8 weeks, 6 needed)</div>`;
+  const v=bpGradeVals(m,S._athHeightCm), out=[];
+  [['X1','X1',' cm'],['X2','X2',' cm'],['Xloop','loop',' cm'],['peak','peak',' pts'],['catch','catch',' pts'],['drop','drop',' pts']].forEach(([k,l,u])=>{
+    if(v[k]!=null&&N[k]!=null&&Math.abs(v[k]-N[k])>3) out.push(`<b>${l} ${v[k]-N[k]>0?'+':''}${Math.round(v[k]-N[k])}${u}</b>`); });
+  return `<div class="bp-norm">vs ${who} norm (${N.n} clips): ${out.length?out.join(' · '):'within normal on every marker'}</div>`;
+}
 function bpRender(){
   const tiles=document.getElementById('bpTiles'), tw=document.getElementById('bpToggleWrap'), hint=document.getElementById('bpHint');
   const pinrow=document.getElementById('bpPinRow'), fb=document.getElementById('bpFacing');
@@ -4588,7 +4662,10 @@ function bpRender(){
   if(tiles){
     if(!hasTrack){ tiles.style.display='none'; }
     else if(annS.metrics&&annS.metrics.peak_vel!=null){
-      const m=annS.metrics, tile=(v,l,t)=>`<div class="bp-tile"${t?` title="${t}"`:''}><div class="bp-v">${v}</div><div class="bp-l">${l}</div></div>`;
+      const m=annS.metrics, tile=(v,l,t,cls)=>`<div class="bp-tile${cls?' '+cls:''}"${t?` title="${t}"`:''}><div class="bp-v">${v}</div><div class="bp-l">${l}</div></div>`;
+      const gv=bpGradeVals(m,annS._athHeightCm), bd=k=>bpBand(k,gv[k]);
+      const angNote=m._xSteep?' · angle too steep':((m._aspect!=null&&m._aspect<BP_ASPECT_OK)?' · angle-corrected':'');
+      const angTip=m._aspect!=null&&m._aspect<BP_ASPECT_OK?` Filmed about ${Math.round(Math.acos(Math.max(0.3,m._aspect))*180/Math.PI)}° off the side`+(m._xSteep?': too steep to grade forward/back travel.':'; forward/back numbers scaled up to match a side view.'):'';
       const cm=v=>v==null?'—':Math.round(v*100)+' cm', scm=v=>v==null?'—':(v>=0?'+':'')+Math.round(v*100)+' cm';
       // Peak m/s = max vertical velocity DURING THE PULL only (lift-off → peak height). Clamping to the pull window keeps a
       // single noisy track frame in the catch/turnover or post-drop from inflating the reading. Falls back to whole series.
@@ -4614,18 +4691,19 @@ function bpRender(){
       // Stone/Cunanan barbell-trajectory variables (USAW reference), with elite normative ranges in the tooltips
       tiles.innerHTML=
         tile((+pk).toFixed(2),'Vmax · peak m/s','Peak vertical bar velocity. Elite snatch ≈ 1.7–2.0 m/s.')+
-        tile(m.peakUnseen?'—':cm(m.peak_h_m),m.peakUnseen?'Ymax · plate hidden at the top':relLbl('Ymax · peak ht',m.peak_h_m),'Maximum bar height (Ymax). Elite ≈ 65–70% of standing height.')+
-        tile(m.catchUnseen?'—':cm(m.catch_h_m),m.catchUnseen?'Ycatch · plate hidden at the catch':relLbl('Ycatch · catch ht',m.catch_h_m),'Bar height at the catch / fixation (Ycatch).')+
-        tile(m.catchUnseen?'—':cm(m.crash_m),'Ydrop · drop','Ymax − Ycatch — how far the bar drops into the catch. Elite ≈ 13–17 cm.')+
+        tile(m.peakUnseen?'—':cm(m.peak_h_m),m.peakUnseen?'Ymax · plate hidden at the top':relLbl('Ymax · peak ht',m.peak_h_m),'Maximum bar height (Ymax). Roman: snatch 68–78%, clean 55–65% of standing height.',bd('peak'))+
+        tile(m.catchUnseen?'—':cm(m.catch_h_m),m.catchUnseen?'Ycatch · plate hidden at the catch':relLbl('Ycatch · catch ht',m.catch_h_m),'Bar height at the catch / fixation (Ycatch). Roman: snatch 62–70%, clean 40–48% of standing height.',bd('catch'))+
+        tile(m.catchUnseen?'—':cm(m.crash_m),'Ydrop · drop','Ymax − Ycatch — how far the bar drops into the catch. Roman: snatch 5–9%, clean 14–18% of standing height.',bd('drop'))+
         tile(m.catchUnseen||m.catchrel==null?'—':m.catchrel+'%','Catchrel · catch÷peak','Ycatch ÷ Ymax. Higher = caught nearer peak height. Elite ≈ 82–87%. (Inverse of the Aita TMC.)')+
         tile(m.theta1!=null?m.theta1+'°':'—','θ1 · pull angle','Angle of the start→rearmost-point (X1) line from vertical. Elite ≈ 5–10°.')+
-        tile(cm(m.X1_m),'X1 · rearward','How far the bar travels toward you in the first pull (rearmost point). Elite ≈ 4–7 cm.')+
-        tile(cm(m.X2_m),'X2 · anterior','Forward swing from X1 to the most anterior point before peak height. Elite ≈ 4–8 cm.')+
-        tile(cm(m.Xloop_m),'Xloop · loop','Horizontal travel from X2 to the catch. Elite ≈ 8–15 cm.')+
+        tile(cm(m.X1_m),'X1 · rearward'+angNote,'How far the bar travels toward you in the first pull (rearmost point). Snatch band 3–9 cm, clean 3–10 cm.'+angTip,bd('X1'))+
+        tile(cm(m.X2_m),'X2 · anterior'+angNote,'Forward swing from X1 to the most anterior point before peak height. Snatch band 6 cm or less (no clean standard).'+angTip,bd('X2'))+
+        tile(cm(m.Xloop_m),'Xloop · loop'+angNote,'Horizontal travel from X2 to the catch. Snatch band 6–16 cm (no clean standard).'+angTip,bd('Xloop'))+
         tile(cm(m.Xnet_m),'Xnet · net horiz','Net horizontal travel, start → catch. Elite ≈ 6–15 cm.')+
         (tr?tile('Type '+tr.k,'Trajectory',tr.note):'')+
         tile(m.pull_dur!=null?m.pull_dur.toFixed(2):'—','Pull time (s)','Lift-off → peak velocity.')+
         tile(m.pct_to_peak!=null?m.pct_to_peak+'%':'—','Peak speed @','How far into the pull peak velocity occurs (% of lift-off → catch). Later = a more patient, sustained second pull.')+
+        bpNormLine(m)+
         phHtml;
     } else {
       tiles.style.display='block';
@@ -4799,7 +4877,7 @@ async function bpPersistTrack(){
    still saves, flagged `_needsEye`, so the coach is never silently handed a bad path. */
 // ~15-20s of work per clip, so cap the batch: the rest get picked up next time Home
 // loads rather than grinding for minutes. Never silently truncate — say what's left.
-const PRE_MAXW=480, PRE_STEP=1, PRE_MIN_LOCK=0.75, PRE_MAX_FRAMES=1200, PRE_VERSION=4, PRE_BATCH=6, PRE_MIN_AGREE=0.5;
+const PRE_MAXW=480, PRE_STEP=1, PRE_MIN_LOCK=0.75, PRE_MAX_FRAMES=1200, PRE_VERSION=5, PRE_BATCH=6, PRE_MIN_AGREE=0.5;
 let bpPreState={ running:false, cancel:false, done:0, flagged:0, total:0 };
 function bpPreGrab(v,cv,cx,w,h){
   cx.drawImage(v,0,0,w,h);
@@ -4864,12 +4942,19 @@ function bpDetBoxes(det,src,w,h){
   catch(e){ return []; }
 }
 // dets[i] = [[x,y,w,h,score],...] normalized boxes for frame i (fps frames/s).
+const BP_SIDE_AR=0.87, BP_ASPECT_OK=0.97, BP_ASPECT_MIN=0.7;   // box ratio on a true side view; ≥0.97 = side-on; <0.7 ≈ more than 45° off the side
 function bpDetTrack(dets,w,h,fps){
   const MINS=0.3, n=dets.length;
   // plate size = the box height most frames agree on (vertical extent stays a full diameter when the plate is seen at an angle)
   const hs=[]; dets.forEach(f=>{ const b=f.filter(d=>d[4]>=MINS).sort((a,b)=>b[4]-a[4])[0]; if(b && b[1]>0.005 && b[1]+b[3]<0.995) hs.push(b[3]*h); });
   if(hs.length<6) return {error:'too-short'};
   hs.sort((a,b)=>a-b); const S=hs[Math.floor(hs.length/2)];
+  // camera angle: a plate seen from the side is a circle; filmed at an angle it is an oval, narrower than it is tall.
+  // The detector's box is ~0.87 wide-to-tall on a square side view (measured on the benchmark clips), so
+  // box ratio / 0.87 ≈ cos(angle off the side). Forward/back bar travel shrinks on screen by that same factor.
+  const ars=[]; dets.forEach(f=>{ const b=f.filter(d=>d[4]>=MINS).sort((a,b)=>b[4]-a[4])[0];
+    if(b && b[0]>0.01 && b[0]+b[2]<0.99 && b[1]>0.01 && b[1]+b[3]<0.99) ars.push(b[2]*w/(b[3]*h)); });
+  ars.sort((a,b)=>a-b); const aspect=ars.length>=6?Math.max(0.3,Math.min(1,ars[Math.floor(ars.length/2)]/BP_SIDE_AR)):null;
   const seedAgree=hs.filter(v=>Math.abs(v-S)<=0.12*S).length/hs.length;
   const pos=new Array(n).fill(null); let prev=null, prevI=-99, locked=0;
   for(let i=0;i<n;i++){
@@ -4895,7 +4980,7 @@ function bpDetTrack(dets,w,h,fps){
   const seedR=S/2/w, mpp=PLATE_M/S;
   const ys=pts.map(p=>p.y*h), xs=pts.map(p=>p.x*w);
   const travel=(Math.max(...ys)-Math.min(...ys))*mpp, drift=(Math.max(...xs)-Math.min(...xs))*mpp;
-  return { points:bpSmoothPath5(pts), lockRate:locked/n, w, h, seedR, fps, seedAgree, rejectedR:null,
+  return { points:bpSmoothPath5(pts), lockRate:locked/n, w, h, seedR, fps, seedAgree, rejectedR:null, aspect,
            travel:+travel.toFixed(2), drift:+drift.toFixed(2), plausible: travel>=0.35&&travel<=2.6&&drift<=0.9 };
 }
 // The detector's box is a little loose (~10-20% bigger than the plate), fine for finding the plate
@@ -5166,7 +5251,7 @@ function bpPreMetrics(res){
   const saved=annS;
   try{
     annS={ track:res.points, win:bpAutoWin(res.points, PLATE_M/(2*res.seedR*res.w), res.h), _trackW:res.w, _trackH:res.h, seedR:res.seedR, calib:null,
-           facing:'left', pinPeakT:null, pinCatchT:null, _load:null, kf:null, metrics:null, scale:null };
+           facing:'left', pinPeakT:null, pinCatchT:null, _load:null, kf:null, metrics:null, scale:null, _aspect:res.aspect!=null?res.aspect:null };
     bpComputeMetrics();
     const m=annS.metrics||{};
     annS.metrics=m; const rp=bpComputeReps(); if(rp){ m.reps=rp.rows; m.repSummary=rp.summary; }
@@ -5213,9 +5298,9 @@ async function bpPrecomputeClip(path, athleteId){
   return { ok:true, lockRate:res.lockRate, needsEye:mm.metrics._needsEye, frames:res.points.length };
 }
 // background pass over the coach's unreviewed clips — one at a time, cancellable
-async function bpPrecomputeQueue(all){
+async function bpPrecomputeQueue(all, batch){
   if(bpPreState.running || !VTRACKS_READY || !all || !all.length) return;
-  const clips=all.slice(0,PRE_BATCH), left=all.length-clips.length;
+  const clips=all.slice(0,batch||PRE_BATCH), left=all.length-clips.length;
   bpPreState={ running:true, cancel:false, done:0, flagged:0, total:clips.length, left };
   try{
     for(const c of clips){
@@ -5233,6 +5318,32 @@ async function bpPrecomputeQueue(all){
       +(bpPreState.left?` · ${bpPreState.left} more next time you open Home`:''));
   }
 }
+// Re-track every filmed set from the last 8 weeks with the current tracker, so each athlete's own norm
+// can be built now instead of 6 clips per Home visit. Each clip saves the moment it's done: if the computer
+// sleeps or the tab closes, running it again skips everything already current and carries on.
+window.bpBackfill=async function(){
+  if(bpPreState.running){ toast('Bar paths are already being analysed'); return; }
+  const ids=(coachState.athletes||[]).map(a=>a.id); if(!ids.length||!VTRACKS_READY) return;
+  toast('Finding clips from the last 8 weeks…');
+  const since=new Date(Date.now()-56*864e5).toISOString();
+  const r=await sb.from('logged_sets').select('athlete_id,video_path,logged_at').in('athlete_id',ids).not('video_path','is',null)
+    .gte('logged_at',since).order('logged_at',{ascending:false}).limit(1500);
+  const seen=new Set(); let clips=(r.data||[]).filter(c=>c.video_path&&!seen.has(c.video_path)&&seen.add(c.video_path));
+  try{ const { deleted }=await clipReviewState(); clips=clips.filter(c=>!deleted.has(c.video_path)); }catch(e){}
+  const current=new Set();   // coach-saved paths and paths the current tracker made are left alone
+  for(let i=0;i<clips.length;i+=100){
+    const t=await sb.from('video_tracks').select('video_path,metrics').in('video_path',clips.slice(i,i+100).map(c=>c.video_path));
+    (t.data||[]).forEach(x=>{ const m=x.metrics||{}; if(m._src!=='auto-pre'||(m._v||1)>=PRE_VERSION) current.add(x.video_path); });
+  }
+  const todo=clips.filter(c=>!current.has(c.video_path));
+  if(!todo.length){ toast('Every clip from the last 8 weeks is up to date'); return; }
+  // keep the screen (and so the computer) awake while it runs; the browser drops the lock when the tab is hidden, so take it back
+  let lock=null; const grab=async()=>{ try{ if(navigator.wakeLock&&document.visibilityState==='visible') lock=await navigator.wakeLock.request('screen'); }catch(e){} };
+  const onVis=()=>{ if(bpPreState.running) grab(); };
+  await grab(); document.addEventListener('visibilitychange',onVis);
+  try{ await bpPrecomputeQueue(todo, todo.length); }
+  finally{ document.removeEventListener('visibilitychange',onVis); try{ if(lock) lock.release(); }catch(e){} }
+};
 window.bpPrecomputeCancel=()=>{ bpPreState.cancel=true; bpPreRenderStatus(); };
 function bpPreRenderStatus(){
   const el=document.getElementById('bpPreStatus'); if(!el) return;
@@ -5281,7 +5392,8 @@ async function bpLoadTrack(path){
     if(annS.readOnly&&annS.metrics&&annS.metrics._gB) annS.gB=annS.metrics._gB;
     if(annS.metrics&&annS.metrics._trackW) annS._trackW=annS.metrics._trackW;   // restore the calibration frame size so velocity/displacement compute in real units (not ~0)
     if(annS.metrics&&annS.metrics._trackH) annS._trackH=annS.metrics._trackH;
-    if(annS.metrics&&annS.metrics._seedR) annS.seedR=annS.metrics._seedR;       // the plate radius the scale came from — lets a re-compute re-derive it instead of losing it
+    if(annS.metrics&&annS.metrics._seedR) annS.seedR=annS.metrics._seedR;
+    if(annS.metrics&&annS.metrics._aspect!=null) annS._aspect=annS.metrics._aspect;   // camera angle from the detector, for the X correction       // the plate radius the scale came from — lets a re-compute re-derive it instead of losing it
     if(annS.metrics&&annS.metrics._calib) annS.calib=annS.metrics._calib;
     if(annS.metrics&&Array.isArray(annS.metrics._labels)) annS._labels=annS.metrics._labels.slice();       // and the coach's manual 📏 calibration, if they set one
     if(annS.readOnly&&annS.metrics&&annS.metrics._graph) annS._savedGraph=annS.metrics._graph;   // ⭐ the coach's computed chart series — displayed verbatim, no recompute
@@ -10711,7 +10823,8 @@ async function renderHomeBand(){
       ${pathTag}${nw?'<span class="home-new">NEW</span>':''}<span class="hr-when">${homeAgo(c.logged_at)}</span></div>`; }).join('');
   const card1=`<div class="home-card"><h3>📹 Video inbox <span class="hc-count ${waiting?'alert':''}">${waiting?waiting+' to review':(annQueue.length?'all reviewed':'0')}</span></h3>
     <div id="bpPreStatus"></div>
-    ${vRows||'<div class="home-empty">No lift videos submitted yet.</div>'}${annQueue.length>6?'<div class="home-more" onclick="openClipReview()">All clips →</div>':''}</div>`;
+    ${vRows||'<div class="home-empty">No lift videos submitted yet.</div>'}${annQueue.length>6?'<div class="home-more" onclick="openClipReview()">All clips →</div>':''}
+    <div class="home-more" onclick="bpBackfill()" title="Re-runs bar tracking on every clip from the last 8 weeks so each athlete's own norm can be built. Leave this tab open and the computer plugged in; if it stops, click again and it carries on.">↻ Re-track last 8 weeks</div></div>`;
   // kick off background pre-computation: clips with no path yet, plus paths an older background tracker made
   // (the Friday report only trusts current ones). Unreviewed first, then anything filmed in the last 14 days.
   const stale=c=>{ const tk=trk[c.video_path]; return !tk || (tk.auto && tk.v<PRE_VERSION); };
