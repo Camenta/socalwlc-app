@@ -9613,7 +9613,8 @@ function vbtParse(wb, source){
     if(loadLb==null && loadKg!=null) loadLb=loadKg/LB2KG;
     if(loadKg==null && loadLb!=null) loadKg=loadLb*LB2KG;
     const romIn=vNum(pick(r,['ROM (in)'])); const romCm=romIn!=null?romIn*IN2CM:vNum(pick(r,['ROM (cm)']));
-    reps.push({ source, exercise:String(ex).trim(), lift_date:dt,
+    const who = pick(r,['Athlete','Athlete Name','Name']);
+    reps.push({ source, exercise:String(ex).trim(), lift_date:dt, athlete_name: who!=null&&String(who).trim()?String(who).trim():null,
       set_no:vNum(pick(r,['Set #','Set'])), rep_no:vNum(pick(r,['Rep #','Rep'])),
       load_lb:loadLb!=null?Math.round(loadLb*100)/100:null, load_kg:loadKg!=null?Math.round(loadKg*100)/100:null,
       mean_vel:mv, peak_vel:pv,
@@ -9635,19 +9636,44 @@ window.processUpload=async(id)=>{
     const wb=XLSX.read(buf, { type:'array', cellDates:true });
     const { source, reps }=vbtParse(wb);
     if(!source || !reps.length){ set('var(--warn)','No velocity data recognized in that file. (Supported now: OVR exports.)'); return; }
-    const athId=f.athlete_id||me_.id;
+    // OVR team exports (coach dashboard) carry many athletes in one file, named in the 'Athlete' column.
+    // Route each rep to the matching profile instead of dumping everything on the uploader.
+    const nrm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z ]/g,' ').replace(/\s+/g,' ').trim();
+    const names=[...new Set(reps.map(r=>r.athlete_name).filter(Boolean).map(nrm))];
+    const coachUp = me_.role==='coach';
+    let byName=null, skipped={};
+    if(names.length && (coachUp || names.length>1)){
+      const pr=await sb.from('profiles').select('id,full_name,role').eq('gym_id', me_.gym_id);
+      byName={}; (pr.data||[]).filter(p=>p.role!=='coach').forEach(p=>{ byName[nrm(p.full_name)]=p.id; });
+    }
+    const ownerOf=r=>{
+      if(!byName) return f.athlete_id||me_.id;
+      const k=nrm(r.athlete_name); const pid=k?byName[k]:null;
+      if(!coachUp){ return (!k || pid===me_.id) ? me_.id : null; }   // an athlete may only load their own reps
+      if(!pid){ skipped[r.athlete_name||'(no name)']=(skipped[r.athlete_name||'(no name)']||0)+1; return null; }
+      return pid;
+    };
+    const keep=[]; reps.forEach(r=>{ const a=ownerOf(r); if(a){ keep.push(Object.assign({ gym_id:me_.gym_id, athlete_id:a, upload_id:id }, r)); } });
+    keep.forEach(r=>{ delete r.athlete_name; });
+    if(!keep.length){ set('var(--warn)','No reps matched an athlete in the app'+(Object.keys(skipped).length?' (names in file: '+Object.keys(skipped).join(', ')+')':'')+'.'); return; }
     await sb.from('vbt_reps').delete().eq('upload_id', id);          // reprocess-safe
-    const payload=reps.map(r=>Object.assign({ gym_id:me_.gym_id, athlete_id:athId, upload_id:id }, r));
+    // OVR exports overlap (each one holds full history): replace this source's reps for the same athlete+day
+    // so re-uploading a newer export never double-counts.
+    const days={}; keep.forEach(r=>{ (days[r.athlete_id]=days[r.athlete_id]||new Set()).add(r.lift_date); });
+    if(source==='ovr') for(const a of Object.keys(days)){ await sb.from('vbt_reps').delete().eq('athlete_id', a).eq('source', source).in('lift_date', [...days[a]]); }
+    const payload=keep;
     for(let i=0;i<payload.length;i+=300){ const ins=await sb.from('vbt_reps').insert(payload.slice(i,i+300));
       if(ins.error){
         let diag=''; try{ const rr=await sb.rpc('app_role'); const gg=await sb.rpc('app_gym_id');
           diag=' · [you: role='+(rr.error?'err':JSON.stringify(rr.data))+', gym '+(gg.data===me_.gym_id?'matches':'MISMATCH (db='+JSON.stringify(gg.data)+' vs me='+JSON.stringify(me_.gym_id)+')')+', file owner='+JSON.stringify(athId)+']'; }catch(e){}
         set('var(--bad)','Save failed — '+ins.error.message+diag); return; }
     }
-    const dates=[...new Set(reps.map(r=>r.lift_date))].sort();
-    const exs=[...new Set(reps.map(r=>r.exercise))];
+    const dates=[...new Set(payload.map(r=>r.lift_date))].sort();
+    const exs=[...new Set(payload.map(r=>r.exercise))];
+    const nAth=new Set(payload.map(r=>r.athlete_id)).size;
+    const skipTxt=Object.keys(skipped).length?' · skipped (no app profile): '+Object.entries(skipped).map(([k,v])=>k+' '+v).join(', '):'';
     await sb.from('uploads').update({ processed:true, kind:source, matched_date:dates[dates.length-1] }).eq('id', id);
-    set('var(--good)','✓ Processed '+reps.length+' reps · '+exs.length+' exercise'+(exs.length>1?'s':'')+' · '+dates.length+' day'+(dates.length>1?'s':''));
+    set('var(--good)','✓ Processed '+payload.length+' reps · '+(nAth>1?nAth+' athletes · ':'')+exs.length+' exercise'+(exs.length>1?'s':'')+' · '+dates.length+' day'+(dates.length>1?'s':'')+skipTxt);
     setTimeout(paintUploads, 900);
   }catch(e){ set('var(--bad)','Couldn’t read that file — '+(e.message||e)); }
 };
