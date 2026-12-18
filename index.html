@@ -4633,7 +4633,7 @@ async function bpLoadNorm(){
     const vt=await sb.from('video_tracks').select('video_path,scale_m_per_px,metrics').in('video_path',paths.slice(0,200));
     const ht=S._athHeightCm, vals=[];
     (vt.data||[]).forEach(t=>{ const m=t.metrics||{};
-      const trusted=t.scale_m_per_px && (m._src==='auto' || ((m._v||1)>=PRE_VERSION && !m._needsEye)) && (m.peak_vel==null||m.peak_vel<=3.5) && (m.peak_h_m==null||m.peak_h_m<=2.0);
+      const trusted=t.scale_m_per_px && (m._src==='auto' || ((m._v||1)>=PRE_TRUST_V && !m._needsEye)) && (m.peak_vel==null||m.peak_vel<=3.5) && (m.peak_h_m==null||m.peak_h_m<=2.0);
       if(trusted) vals.push(bpGradeVals(m,ht)); });
     const med=k=>{ const a=vals.map(v=>v[k]).filter(v=>v!=null&&isFinite(v)).sort((x,y)=>x-y); return a.length?a[Math.floor(a.length/2)]:null; };
     S._norm={ n:vals.length, X1:med('X1'), X2:med('X2'), Xloop:med('Xloop'), peak:med('peak'), catch:med('catch'), drop:med('drop') };
@@ -4877,7 +4877,10 @@ async function bpPersistTrack(){
    still saves, flagged `_needsEye`, so the coach is never silently handed a bad path. */
 // ~15-20s of work per clip, so cap the batch: the rest get picked up next time Home
 // loads rather than grinding for minutes. Never silently truncate — say what's left.
-const PRE_MAXW=480, PRE_STEP=1, PRE_MIN_LOCK=0.75, PRE_MAX_FRAMES=1200, PRE_VERSION=5, PRE_BATCH=6, PRE_MIN_AGREE=0.5;
+// v6 only changed clips the detector lost (vertical close-ups); a clean v5 track is current and trusted
+const PRE_TRUST_V=5;
+function bpPreStale(m){ return !!m && m._src==='auto-pre' && ((m._v||1)<PRE_TRUST_V || ((m._v||1)<PRE_VERSION && !!m._needsEye)); }
+const PRE_MAXW=480, PRE_STEP=1, PRE_MIN_LOCK=0.75, PRE_MAX_FRAMES=1200, PRE_VERSION=6, PRE_BATCH=6, PRE_MIN_AGREE=0.5;
 let bpPreState={ running:false, cancel:false, done:0, flagged:0, total:0 };
 function bpPreGrab(v,cv,cx,w,h){
   cx.drawImage(v,0,0,w,h);
@@ -5001,13 +5004,20 @@ async function bpDetScale(res,grab){
   return res;
 }
 // whole-clip track from the detector: every frame at 30 fps, then pick the one plate through the clip
-async function bpPreTrackDet(v,cv,cx,w,h,dur,det){
+// pad=true: letterbox each frame into a square first. The detector stretches its input to a square, so a
+// tall phone frame squashes the plate into a thin oval; with a big close-up plate (Cynthia's complexes) it
+// stops recognising it. Padding keeps the plate round. Used as a second pass when the plain pass loses the plate.
+async function bpPreTrackDet(v,cv,cx,w,h,dur,det,pad){
   const dt=1/30, nTot=Math.min(PRE_MAX_FRAMES, Math.floor(dur/dt)); const dets=new Array(nTot);
+  let sq=null, sx=null, S=Math.max(w,h), ox=(S-w)>>1, oy=(S-h)>>1;
+  if(pad){ sq=document.createElement('canvas'); sq.width=S; sq.height=S; sx=sq.getContext('2d'); }
   for(let i=0;i<nTot;i++){
     if(bpPreState.cancel) return {error:'cancelled'};
     await bpPreSeek(v,i*dt);
     try{ cx.drawImage(v,0,0,w,h); }catch(e){ return {error:'cors'}; }
-    dets[i]=bpDetBoxes(det,cv,w,h);
+    if(pad){ sx.fillStyle='#000'; sx.fillRect(0,0,S,S); sx.drawImage(cv,ox,oy);
+      dets[i]=bpDetBoxes(det,sq,S,S).map(b=>[(b[0]*S-ox)/w,(b[1]*S-oy)/h,b[2]*S/w,b[3]*S/h,b[4]]); }
+    else dets[i]=bpDetBoxes(det,cv,w,h);
     if(i%4===0) await new Promise(res=>setTimeout(res,0));
   }
   let r=bpDetTrack(dets,w,h,30); if(r.error) return r;
@@ -5028,7 +5038,13 @@ async function bpPreTrack(url){
   const det=await bpDetLoad();
   let detRes=null;
   if(det){ const r=await bpPreTrackDet(v,cv,cx,w,h,dur,det); if(r.error==='cancelled'||r.error==='cors') return r;
-    if(!r.error){ const mm=bpPreMetrics(r); if(!mm.metrics._needsEye){ try{ v.src=''; v.load(); }catch(e){} return r; } detRes=r; } }   // detector result passes every check: done
+    if(!r.error){ const mm=bpPreMetrics(r); if(!mm.metrics._needsEye){ try{ v.src=''; v.load(); }catch(e){} return r; } detRes=r; }
+    // lost the plate often: try again on letterboxed frames and keep whichever pass held the plate longer.
+    // The camera-angle reading comes from the plain pass (the padded pass always sees a round plate).
+    if(!r.error ? r.lockRate<0.7 : r.error==='too-short'){
+      const p=await bpPreTrackDet(v,cv,cx,w,h,dur,det,true); if(p.error==='cancelled') return p;
+      if(!p.error && (!detRes || p.lockRate>detRes.lockRate+0.05)){ p.aspect=detRes?detRes.aspect:null; p.padded=true;
+        if(!bpPreMetrics(p).metrics._needsEye){ try{ v.src=''; v.load(); }catch(e){} return p; } detRes=p; } } }   // detector result passes every check: done
   const circ=await bpPreTrackCircle(v,cv,cx,w,h,dur);
   if(detRes && (circ.error || bpPreMetrics(circ).metrics._needsEye)) return detRes;   // both doubtful: keep the detector's (flagged for a look)
   return circ;
@@ -5282,7 +5298,7 @@ async function bpPrecomputeClip(path, athleteId){
   const old=ex.data && ex.data[0];
   // Re-run only paths the older auto tracker made (hub-lock scale bug, 15 fps, short window);
   // never touch a path the coach plotted or adjusted by hand.
-  if(old && !(old.metrics && old.metrics._src==='auto-pre' && (old.metrics._v||1)<PRE_VERSION)) return {skipped:'already-tracked'};
+  if(old && !bpPreStale(old.metrics)) return {skipped:'already-tracked'};
   const s=await sb.storage.from('lift-videos').createSignedUrl(path,900);
   if(s.error) return {error:'sign'};
   const res=await bpPreTrack(s.data.signedUrl);
@@ -5333,7 +5349,7 @@ window.bpBackfill=async function(){
   const current=new Set();   // coach-saved paths and paths the current tracker made are left alone
   for(let i=0;i<clips.length;i+=100){
     const t=await sb.from('video_tracks').select('video_path,metrics').in('video_path',clips.slice(i,i+100).map(c=>c.video_path));
-    (t.data||[]).forEach(x=>{ const m=x.metrics||{}; if(m._src!=='auto-pre'||(m._v||1)>=PRE_VERSION) current.add(x.video_path); });
+    (t.data||[]).forEach(x=>{ const m=x.metrics||{}; if(!bpPreStale(m)) current.add(x.video_path); });
   }
   const todo=clips.filter(c=>!current.has(c.video_path));
   if(!todo.length){ toast('Every clip from the last 8 weeks is up to date'); return; }
@@ -5398,7 +5414,7 @@ async function bpLoadTrack(path){
     if(annS.metrics&&Array.isArray(annS.metrics._labels)) annS._labels=annS.metrics._labels.slice();       // and the coach's manual 📏 calibration, if they set one
     if(annS.readOnly&&annS.metrics&&annS.metrics._graph) annS._savedGraph=annS.metrics._graph;   // ⭐ the coach's computed chart series — displayed verbatim, no recompute
     // a bar path the background tracker made before the current rules: redo the cleaning, window and numbers now
-    if(!annS.readOnly&&annS.scale&&annS.metrics&&annS.metrics._src==='auto-pre'&&(annS.metrics._v||1)<PRE_VERSION&&annS._trackW&&annS.track.length>=10){
+    if(!annS.readOnly&&annS.scale&&annS.metrics&&annS.metrics._src==='auto-pre'&&(annS.metrics._v||1)<PRE_TRUST_V&&annS._trackW&&annS.track.length>=10){
       annS.track=bpCleanTrack(annS.track,annS._trackW,annS.scale);
       annS.win=bpAutoWin(annS.track,annS.scale,annS._trackH||1); annS._autoWin=true; annS.pinPeakT=null; annS.pinCatchT=null; bpComputeMetrics();
     }
@@ -10827,7 +10843,7 @@ async function renderHomeBand(){
     <div class="home-more" onclick="bpBackfill()" title="Re-runs bar tracking on every clip from the last 8 weeks so each athlete's own norm can be built. Leave this tab open and the computer plugged in; if it stops, click again and it carries on.">↻ Re-track last 8 weeks</div></div>`;
   // kick off background pre-computation: clips with no path yet, plus paths an older background tracker made
   // (the Friday report only trusts current ones). Unreviewed first, then anything filmed in the last 14 days.
-  const stale=c=>{ const tk=trk[c.video_path]; return !tk || (tk.auto && tk.v<PRE_VERSION); };
+  const stale=c=>{ const tk=trk[c.video_path]; return !tk || (tk.auto && (tk.v<PRE_TRUST_V || (tk.v<PRE_VERSION && tk.needsEye))); };
   const recent=c=>c.logged_at && (Date.now()-new Date(c.logged_at).getTime())<14*864e5;
   const toPre=annQueue.filter(c=>!c.reviewed && stale(c)).concat(annQueue.filter(c=>c.reviewed && recent(c) && stale(c)));
   if(toPre.length) setTimeout(()=>bpPrecomputeQueue(toPre), 1200);
