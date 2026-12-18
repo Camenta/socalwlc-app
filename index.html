@@ -9594,6 +9594,10 @@ function detectVbtSource(wb){
   }
   return null;
 }
+// The file name is the surest brand signal: OVR CSVs ("OVR_Export_Data-…") and GymAware Flex exports
+// ("FlexStronger_…") have no brand column, so header sniffing alone filed both under 'metric'.
+function vbtSourceFromName(n){ n=String(n||'').toLowerCase();
+  if(/ovr/.test(n)) return 'ovr'; if(/flex|gymaware/.test(n)) return 'flex'; if(/metric/.test(n)) return 'metric'; return null; }
 function vbtHeaders(ws){ const j=XLSX.utils.sheet_to_json(ws,{header:1,range:0}); return (j[0]||[]).map(x=>String(x==null?'':x)); }
 function pick(row, names){ for(const n of names){ for(const k of Object.keys(row)){ if(k.toLowerCase().trim()===n.toLowerCase()){ return row[k]; } } }
   for(const n of names){ for(const k of Object.keys(row)){ if(k.toLowerCase().includes(n.toLowerCase())){ return row[k]; } } } return undefined; }
@@ -9601,7 +9605,7 @@ function pick(row, names){ for(const n of names){ for(const k of Object.keys(row
 function vbtParse(wb, source){
   source = source || detectVbtSource(wb);
   if(!source) return { source:null, reps:[] };
-  const sheetName = (source==='ovr') ? 'Velocity' : wb.SheetNames[0];
+  const sheetName = (source==='ovr' && wb.Sheets['Velocity']) ? 'Velocity' : wb.SheetNames[0];
   const rows = XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { defval:null });
   const reps=[];
   rows.forEach(r=>{
@@ -9634,8 +9638,8 @@ window.processUpload=async(id)=>{
     if(sig.error||!sig.data) { set('var(--bad)','Couldn’t open the file.'); return; }
     const buf=await (await fetch(sig.data.signedUrl)).arrayBuffer();
     const wb=XLSX.read(buf, { type:'array', cellDates:true });
-    const { source, reps }=vbtParse(wb);
-    if(!source || !reps.length){ set('var(--warn)','No velocity data recognized in that file. (Supported now: OVR exports.)'); return; }
+    const { source, reps }=vbtParse(wb, detectVbtSource(wb) ? (vbtSourceFromName(f.file_name)||detectVbtSource(wb)) : null);
+    if(!source || !reps.length){ set('var(--warn)','No velocity data recognized in that file. (Supported: OVR, GymAware Flex, Metric exports.)'); return; }
     // OVR team exports (coach dashboard) carry many athletes in one file, named in the 'Athlete' column.
     // Route each rep to the matching profile instead of dumping everything on the uploader.
     const nrm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z ]/g,' ').replace(/\s+/g,' ').trim();
@@ -9657,10 +9661,10 @@ window.processUpload=async(id)=>{
     keep.forEach(r=>{ delete r.athlete_name; });
     if(!keep.length){ set('var(--warn)','No reps matched an athlete in the app'+(Object.keys(skipped).length?' (names in file: '+Object.keys(skipped).join(', ')+')':'')+'.'); return; }
     await sb.from('vbt_reps').delete().eq('upload_id', id);          // reprocess-safe
-    // OVR exports overlap (each one holds full history): replace this source's reps for the same athlete+day
-    // so re-uploading a newer export never double-counts.
+    // Exports overlap (OVR ones hold full history; Flex ones can span days): replace this source's reps for
+    // the same athlete+day so re-uploading never double-counts. (Manny had ~3,300 duplicate reps from this.)
     const days={}; keep.forEach(r=>{ (days[r.athlete_id]=days[r.athlete_id]||new Set()).add(r.lift_date); });
-    if(source==='ovr') for(const a of Object.keys(days)){ await sb.from('vbt_reps').delete().eq('athlete_id', a).eq('source', source).in('lift_date', [...days[a]]); }
+    for(const a of Object.keys(days)){ await sb.from('vbt_reps').delete().eq('athlete_id', a).eq('source', source).in('lift_date', [...days[a]]); }
     const payload=keep;
     for(let i=0;i<payload.length;i+=300){ const ins=await sb.from('vbt_reps').insert(payload.slice(i,i+300));
       if(ins.error){
