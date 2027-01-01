@@ -243,6 +243,7 @@
   .ex-prog{font-size:11px;font-weight:800;color:var(--muted);background:var(--bg);border:1px solid var(--line);border-radius:999px;padding:2px 9px;white-space:nowrap}
   .ex-prog.done{color:var(--good);border-color:rgba(52,211,153,.45)}
   .ex-next{margin-left:auto;background:var(--bg);border:1px solid var(--line);color:var(--accent2);font-weight:700;font-size:12px;border-radius:8px;padding:5px 11px;cursor:pointer;white-space:nowrap}
+  .wt-sw{margin-left:auto;flex:none}.wt-sw button{padding:8px 12px}.wt-sw + .ex-next{margin-left:0}
   .ex-next:hover{border-color:var(--accent2)}
   .logwrap{overflow-x:auto}
   .logtable{width:100%;border-collapse:collapse;min-width:560px}
@@ -505,10 +506,6 @@
   .lg-fill button.x{flex:none;width:42px;background:var(--panel2);border-color:var(--line);color:var(--muted)}
   #restT{position:fixed;left:12px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:70}
   body:not(:has(#logRoot)) #restT:not(.run),body:has(.avsw-sess:not(.open)) #restT:not(.run){display:none}
-  /* Scroll layout: kg/lb rides beside the timer. Swipe has it in the session header instead. */
-  #restT .avsw-navsw{margin-left:8px;vertical-align:middle;border-radius:999px;border-color:var(--accent2);box-shadow:0 4px 16px rgba(0,0,0,.45)}
-  #restT .avsw-navsw button{padding:10px 13px}
-  body:not(:has(#logRoot)) #restT .avsw-navsw,body:has(.avsw-sess) #restT .avsw-navsw{display:none}
   .rt-btn{background:var(--panel2);border:1px solid var(--accent2);color:var(--text);border-radius:999px;padding:10px 15px;font:inherit;font-size:14px;font-weight:800;cursor:pointer;box-shadow:0 4px 16px rgba(0,0,0,.45);font-variant-numeric:tabular-nums}
   #restT.run .rt-btn{background:var(--accent2);color:#fff;font-size:18px}
   .rt-pop{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:8px;width:228px;box-shadow:0 8px 28px rgba(0,0,0,.55)}
@@ -2075,7 +2072,7 @@ table.roster tr.rarch td{opacity:.55}
     #logRoot.lay-full td.c-tgt .tg-mob b{font-size:19px}
     #logRoot.lay-full td.c-tgt .tg-mob small{font-size:13px}
     #logRoot td.c-reps::before,#logRoot td.c-kg::before{display:block;font-size:9.5px;font-weight:800;letter-spacing:.5px;color:var(--muted);text-align:center;margin-bottom:2px}
-    #logRoot td.c-reps::before{content:'REPS'}#logRoot td.c-kg::before{content:'KG'}#logRoot.u-lb td.c-kg::before{content:'LB'}   /* both layouts */
+    #logRoot td.c-reps::before{content:'REPS'}#logRoot td.c-kg::before{content:'KG'}#logRoot .ex.u-lb td.c-kg::before{content:'LB'}   /* both layouts */
     #logRoot.lay-full td.c-lts{margin-left:26px}
     #logRoot.lay-full td.c-more,#logRoot.lay-full td.c-chips{display:none!important}
     /* Compact: one line; ⋯ opens lights/effort/miss/video; chips summarise what's set */
@@ -5742,14 +5739,31 @@ function tgSplit(t){ t=String(t||'');
   return [t,''];
 }
 // kg / lb is a per-phone VIEW setting. Everything stored — and everything the coach writes or reads — stays kg.
-function wtUnit(){ try{ return localStorage.getItem('wlc_unit')==='lb'?'lb':'kg'; }catch(e){ return 'kg'; } }
-function wtShow(kg){ if(kg===''||kg==null) return ''; if(wtUnit()==='kg') return kg; const n=parseFloat(kg); return isNaN(n)?'':Math.round(n/LB2KG*10)/10; }
-function wtRead(v){ if(wtUnit()==='kg') return v; const n=parseFloat(String(v).replace(',','.')); return isNaN(n)?'':Math.round(n*LB2KG*100)/100; }
-function wtText(t){ t=String(t==null?'':t); return wtUnit()==='kg'?t:t.replace(/(\d+(?:\.\d+)?)(\s*)kg\b/g,(m,n)=>wtShow(n)+' lb'); }
-window.wtSetUnit=async(u)=>{ if(u===wtUnit()) return; try{ localStorage.setItem('wlc_unit',u); }catch(e){}
-  const y=window.scrollY; await renderAthlete(athSelDate); window.scrollTo(0,y); };   // stay on the set being logged
-function wtSwitch(){ const u=wtUnit(); return `<span class="avsw-navsw" title="Show and type weights in kilos or pounds — your coach always sees kg">${['kg','lb'].map(x=>`<button class="${u===x?'on':''}" onclick="wtSetUnit('${x}')">${x}</button>`).join('')}</span>`; }
-function tgHtml(t){ const sp=tgSplit(t), a=wtText(sp[0]), b=wtText(sp[1]); t=wtText(t); return `<span class="tg-desk">${esc(t)}</span><span class="tg-mob${a.length>16?' long':''}"><b>${esc(a)}</b>${b?`<small>${esc(b)}</small>`:''}</span>`; }
+// kg / lb per exercise, remembered on this phone by exercise NAME so it carries over week to week. Default is kg.
+let _wtNm={};   // exercise id → name key for the day on screen
+function wtKey(n){ return String(n||'').trim().toLowerCase().replace(/\s+/g,' '); }
+function wtPrefs(){ try{ return JSON.parse(localStorage.getItem('wlc_unit_ex')||'{}')||{}; }catch(e){ return _wtMem; } }
+let _wtMem={};
+function wtUnit(exId){ return wtPrefs()['x:'+(_wtNm[exId]||'')]==='lb'?'lb':'kg'; }
+function wtShow(kg,u){ if(kg===''||kg==null) return ''; if(u!=='lb') return kg; const n=parseFloat(kg); return isNaN(n)?'':Math.round(n/LB2KG*10)/10; }
+function wtRead(v,u){ if(u!=='lb') return v; const n=parseFloat(String(v).replace(',','.')); return isNaN(n)?'':Math.round(n*LB2KG*100)/100; }
+function wtText(t,u){ t=String(t==null?'':t); return u!=='lb'?t:t.replace(/(\d+(?:\.\d+)?)(\s*)kg\b/g,(m,n)=>wtShow(n,u)+' lb'); }
+function wtSwitch(exId){ const u=wtUnit(exId); return `<span class="avsw-navsw wt-sw" data-wt="${exId}" onclick="event.stopPropagation()" title="Show and type this exercise in kilos or pounds — your coach always sees kg">${['kg','lb'].map(x=>`<button class="${u===x?'on':''}" aria-pressed="${u===x}" onclick="wtSetUnit('${exId}','${x}')">${x}</button>`).join('')}</span>`; }
+// nothing to convert on a timed hold or a for-completion piece, unless its target names a weight
+function wtHas(ids){ return ids.some(id=>{ const st=logState[id]; return st && (!st.tickOnly || /\d\s*kg\b/.test(st.targetText||'')); }); }
+window.wtSetUnit=(exId,u)=>{ const k=_wtNm[exId]; if(!k || u===wtUnit(exId)) return;
+  const pr=wtPrefs(); if(u==='lb') pr['x:'+k]='lb'; else delete pr['x:'+k]; _wtMem=pr;
+  try{ localStorage.setItem('wlc_unit_ex',JSON.stringify(pr)); }catch(e){}
+  // repaint in place (the same exercise can be in the day twice) — no reload, so nothing typed or scrolled is lost
+  (curExercises||[]).filter(e=>_wtNm[e.exId]===k).forEach(e=>{ const el=document.querySelector(`#logRoot .ex[data-exid="${e.exId}"]`); if(!el) return;
+    el.classList.toggle('u-lb',u==='lb');
+    el.querySelectorAll('.lg-fill').forEach(x=>x.remove());
+    const sw=el.querySelector('.wt-sw'); if(sw) sw.outerHTML=wtSwitch(e.exId);
+    const th=el.querySelector('.wt-th'); if(th) th.textContent=u;
+    e.setIds.forEach(id=>{ const st=logState[id], tr=el.querySelector(`tr[data-set="${id}"]`); if(!st||!tr) return;
+      const inp=tr.querySelector('.cell[data-f="kg"]'); if(inp) inp.value=wtShow(st.kg,u);
+      const tg=tr.querySelector('.c-tgt'); if(tg && !st.added) tg.innerHTML=tgHtml(st.targetText,u); }); }); };
+function tgHtml(t,u){ const sp=tgSplit(t), a=wtText(sp[0],u), b=wtText(sp[1],u); t=wtText(t,u); return `<span class="tg-desk">${esc(t)}</span><span class="tg-mob${a.length>16?' long':''}"><b>${esc(a)}</b>${b?`<small>${esc(b)}</small>`:''}</span>`; }
 function lgChips(st){ const c=[];
   if(st.lights!=null && st.lights<3) c.push(st.lights+'/3 lights');
   if(st.effort) c.push('effort '+st.effort);
@@ -5761,16 +5775,16 @@ function rowHtml(key,i){
   const st=logState[key];
   if(st.tickOnly) return `<tr data-set="${key}" class="tickonly${st.phase==='rest'?' iv-rest':st.phase==='work'?' iv-work':''}">
     <td class="c-n${st.phaseLbl?' iv-lbl':''}">${st.phaseLbl||(i+1)}</td>
-    <td class="tgt c-tgt">${tgHtml(st.targetText)}</td>
+    <td class="tgt c-tgt">${tgHtml(st.targetText,wtUnit(st.exId))}</td>
     <td colspan="6" class="tick-hint c-hint">tick it off when it's done →</td>
     <td class="c-done">${doneCell(st)}</td>
     <td></td>
   </tr>`;
   return `<tr data-set="${key}"${st._open?' class="lg-open"':''}>
     <td class="c-n">${i+1}</td>
-    <td class="tgt c-tgt">${st.added?'<span class="addedtag">added</span>':tgHtml(st.targetText)}</td>
+    <td class="tgt c-tgt">${st.added?'<span class="addedtag">added</span>':tgHtml(st.targetText,wtUnit(st.exId))}</td>
     <td class="c-reps"><input class="cell" data-f="reps" value="${esc(st.reps)}" inputmode="numeric"></td>
-    <td class="c-kg"><input class="cell" data-f="kg" value="${esc(wtShow(st.kg))}" inputmode="decimal"></td>
+    <td class="c-kg"><input class="cell" data-f="kg" value="${esc(wtShow(st.kg,wtUnit(st.exId)))}" inputmode="decimal"></td>
     <td class="c-miss"><input class="cell mini" data-f="miss" value="${esc(st.miss)}" inputmode="numeric"></td>
     <td class="c-lts"><span class="lights lg-lts" data-set="${key}" title="Tap: white = good lift, red = miss">${ltsDots(st.lights)}</span></td>
     <td class="c-eff">${effCells(key, st.effort)}</td>
@@ -5904,10 +5918,10 @@ function lgFillOffer(id, f){
   document.querySelectorAll('.lg-fill').forEach(x=>x.remove());
   const n=lgFillTargets(id,f).length; if(!n) return;
   const tr=document.querySelector('tr[data-set="'+id+'"]'); if(!tr) return;
-  const val=f==='kg' ? wtShow(logState[id].kg)+' '+wtUnit() : logState[id].reps+' reps';
+  const val=f==='kg' ? wtShow(logState[id].kg,wtUnit(logState[id].exId))+' '+wtUnit(logState[id].exId) : logState[id].reps+' reps';
   tr.insertAdjacentHTML('afterend', `<tr class="lg-fill"><td colspan="13"><div><button onclick="lgFillGo('${id}','${f}')">↓ Use ${esc(val)} for the next ${n===1?'set':n+' sets'}</button><button class="x" onclick="this.closest('tr').remove()" aria-label="No thanks">✕</button></div></td></tr>`); }
 window.lgFillGo=(id,f)=>{ const v=logState[id]&&logState[id][f];
-  lgFillTargets(id,f).forEach(k=>{ logState[k][f]=v; const i=document.querySelector(`tr[data-set="${k}"] .cell[data-f="${f}"]`); if(i) i.value=f==='kg'?wtShow(v):v; alogTouch(k); });
+  lgFillTargets(id,f).forEach(k=>{ logState[k][f]=v; const i=document.querySelector(`tr[data-set="${k}"] .cell[data-f="${f}"]`); if(i) i.value=f==='kg'?wtShow(v,wtUnit(logState[k].exId)):v; alogTouch(k); });
   document.querySelectorAll('.lg-fill').forEach(x=>x.remove()); recompute(); };
 /* ---- rest timer: counts to a clock time, so a locked phone or a reload doesn't lose it ---- */
 let _rt={ end:0, open:false, iv:null, ac:null };
@@ -5919,7 +5933,7 @@ function rtLeft(){ return Math.max(0, Math.ceil((_rt.end-Date.now())/1000)); }
 function rtPaint(){ const h=document.getElementById('restT'); if(!h) return; const run=!!_rt.end;
   h.classList.toggle('run',run);
   h.innerHTML=`${_rt.open?`<div class="rt-pop"><div class="rt-hd">Rest timer</div><div class="rt-pre">${[30,60,90,120,180,300].map(s=>`<button onclick="rtStart(${s})">${msFmtDur(s)}</button>`).join('')}</div>${run?'<div class="rt-run"><button onclick="rtAdd(30)">+30s</button><button onclick="rtStop()">Stop</button></div>':''}</div>`:''}
-    <button class="rt-btn" onclick="rtToggle()" aria-label="Rest timer">⏱ <span id="rtLeft">${run?rtClock(rtLeft()):'Rest'}</span></button>${wtSwitch()}`; }
+    <button class="rt-btn" onclick="rtToggle()" aria-label="Rest timer">⏱ <span id="rtLeft">${run?rtClock(rtLeft()):'Rest'}</span></button>`; }
 function rtClock(s){ return Math.floor(s/60)+':'+String(s%60).padStart(2,'0'); }
 function rtTick(){ if(!_rt.end) return; const s=rtLeft(), el=document.getElementById('rtLeft'); if(el) el.textContent=rtClock(s);
   if(s<=0){ const late=Date.now()-_rt.end>5000; rtStop(); if(!late) rtBeep(); toast('⏱ Rest is up — next set.','good'); } }
@@ -5932,7 +5946,7 @@ window.rtAdd=(s)=>{ if(_rt.end){ _rt.end+=s*1000; rtSave(); rtPaint(); } };
 window.rtStop=()=>{ _rt.end=0; _rt.open=false; clearInterval(_rt.iv); _rt.iv=null; rtSave(); rtPaint(); };
 function wireLogging(){
   const root=document.getElementById('logRoot'); if(!root) return;
-  root.addEventListener('input', e=>{ const inp=e.target.closest('.cell'); if(!inp) return; const id=inp.closest('tr').dataset.set; logState[id][inp.dataset.f]= inp.dataset.f==='kg' ? wtRead(inp.value) : inp.value; if(inp.dataset.f==='miss') refreshRow(id); recompute(); alogTouch(id); });
+  root.addEventListener('input', e=>{ const inp=e.target.closest('.cell'); if(!inp) return; const id=inp.closest('tr').dataset.set; logState[id][inp.dataset.f]= inp.dataset.f==='kg' ? wtRead(inp.value, wtUnit(logState[id].exId)) : inp.value; if(inp.dataset.f==='miss') refreshRow(id); recompute(); alogTouch(id); });
   root.addEventListener('change', e=>{ const cell=e.target.closest('.cell'); if(cell && (cell.dataset.f==='kg'||cell.dataset.f==='reps')) lgFillOffer(cell.closest('tr').dataset.set, cell.dataset.f);
     const c=e.target.closest('.chk'); if(!c) return; const id=c.closest('tr').dataset.set; logState[id].done=c.checked; recompute(); alogTouch(id); });
   root.addEventListener('click', e=>{
@@ -10126,7 +10140,7 @@ async function renderAthlete(selDate){
     if(_run && exIdx===_run.s) body += `<div class="av-ss"><div class="av-ss-hd">⛓ Superset — ${SW?'one set of each, back to back · tap Next when all are done':'do these back-to-back, alternating'}</div>`;
     const sets = (ex.prescribed_sets||[]).slice().sort(sortByPos);
     const isAcc = exIsAcc(ex), cat = isAcc?'accessory':'main';   // main = snatch/clean/jerk/squat/pull (auto by name, coach can override)
-    const setIds=[]; let rows=''; let ivRound=0;
+    const setIds=[]; let rows=''; let ivRound=0; _wtNm[ex.id]=wtKey(ex.name);
     sets.forEach((s,i)=>{
       const lg = logBySet[s.id];
       if(s.target_phase==='work') ivRound++;
@@ -10170,13 +10184,13 @@ async function renderAthlete(selDate){
     curExercises.push({name:ex.name, exId:ex.id, setIds, acc:isAcc});
     { const tts=setIds.map(id=>{ const st=logState[id]; if(!st) return ''; if(st.targetText) return st.targetText; const r=st.targetReps, k=st.kg; return (r!=null&&r!==''?r:'')+(k!=null&&k!==''?(r!=null&&r!==''?' @ ':'')+k+' kg':''); }).filter(Boolean), n=setIds.length;
       const rx = !n ? 'For completion' : (tts.length===n && tts.every(t=>t===tts[0])) ? `${n} × ${tts[0]}` : `${n} set${n>1?'s':''}${tts.length?' · '+tts[0]+(tts[tts.length-1]!==tts[0]?' → '+tts[tts.length-1]:''):''}`;
-      swUnits[swUnits.length-1].items.push({ name:ex.name, exId:ex.id, rx:wtText(rx) }); }
+      swUnits[swUnits.length-1].items.push({ name:ex.name, exId:ex.id, rx }); }
     const isLast = exIdx===exs.length-1;
-    body += `<div class="ex" data-exid="${ex.id}">
-      <div class="av-head" onclick="athToggleEx(this)" title="Tap to roll up / expand this exercise"><span class="ex-caret">▾</span><span class="pill ${isAcc?'accessory':'primary'}">${esc(cat)}</span><span class="name">${esc(ex.name)}</span>${exDemoBtn(ex.name)}<span class="ex-prog" data-exprog="${ex.id}"></span>${isLast?'':`<button class="ex-next" title="Jump to the next exercise" onclick="event.stopPropagation();athNextEx(this)">next ↓</button>`}</div>
+    body += `<div class="ex${wtUnit(ex.id)==='lb'?' u-lb':''}" data-exid="${ex.id}">
+      <div class="av-head" onclick="athToggleEx(this)" title="Tap to roll up / expand this exercise"><span class="ex-caret">▾</span><span class="pill ${isAcc?'accessory':'primary'}">${esc(cat)}</span><span class="name">${esc(ex.name)}</span>${exDemoBtn(ex.name)}<span class="ex-prog" data-exprog="${ex.id}"></span>${wtHas(setIds)?wtSwitch(ex.id):''}${isLast?'':`<button class="ex-next" title="Jump to the next exercise" onclick="event.stopPropagation();athNextEx(this)">next ↓</button>`}</div>
       <div class="ex-body">
       ${(ex.coach_note || (ex.cues&&ex.cues.length)) ? `<div class="av-note av-note-top"><span class="tag">Coach<br>notes</span><span>${(ex.cues&&ex.cues.length)?`<span class="cues" style="margin-bottom:5px;display:inline-flex">${ex.cues.map(c=>{const ix=c.indexOf('|');return `<span class="cuechip">${ix>-1?esc(c.slice(0,ix))+' ':''}<b>${esc(ix>-1?c.slice(ix+1):c)}</b></span>`;}).join('')}</span><br>`:''}${esc(ex.coach_note||'')}</span></div>` : ''}
-      ${(!setIds.length && ANOTES_READY) ? athCxHtml(ex.id) : `<div class="logwrap"><table class="logtable" data-ex="${ex.id}"><thead><tr><th>Set</th><th>Target</th><th>Reps</th><th>Weight (${wtUnit()})</th><th>Miss</th><th>Lights</th><th>Effort</th><th>Video</th><th>Done</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
+      ${(!setIds.length && ANOTES_READY) ? athCxHtml(ex.id) : `<div class="logwrap"><table class="logtable" data-ex="${ex.id}"><thead><tr><th>Set</th><th>Target</th><th>Reps</th><th>Weight (<span class="wt-th">${wtUnit(ex.id)}</span>)</th><th>Miss</th><th>Lights</th><th>Effort</th><th>Video</th><th>Done</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
       <div class="ex-foot">${addSetReady?`<span class="lg-add" onclick="addSetRow('${ex.id}')">＋ Add set</span>`:''}<span class="lg-add lg-tickall" onclick="athMarkAllDone('${ex.id}')" title="Tick every set of this exercise done — tap again to clear">✓ Tick all done</span></div>`}
       ${ANOTES_READY?`<div class="av-exnote"><span class="av-exnote-ic">📝</span><input type="text" data-exnote="${ex.id}" placeholder="Your note on ${esc(ex.name)} — cue, how it felt…" value="${esc((curSession.athlete_notes.ex&&curSession.athlete_notes.ex[ex.id])||'')}" oninput="athNotesInput('ex','${ex.id}',this.value)"></div>`:''}
       </div>
@@ -10198,7 +10212,7 @@ async function renderAthlete(selDate){
       <div id="amvUI"></div>
       <div id="athBrief"></div>
       ${avTipHtml()}
-      <div class="av-fmt">${lgLaySwitch()}${avswSwitch()}${wtSwitch()}</div>
+      <div class="av-fmt">${lgLaySwitch()}${avswSwitch()}</div>
     </div>
     <div class="card av-weekcard">
       <div class="av-weekhd"><span class="av-weeklbl">Training week · <b>${weekLabel}</b>${athBlockLbl}</span><span class="av-weekprog">${doneN} / ${totN} sessions done</span>${athWkNav(mon)}</div>
@@ -10207,7 +10221,7 @@ async function renderAthlete(selDate){
     <div id="rkHost">${checkinCard()}</div>
     <div id="painHost"></div>
     ${dayList.length>1?`<div class="cw-stabs" style="margin:0 0 12px">${dayList.map(x=>`<button class="cw-stab${x.id===session.id?' on':''}" onclick="athSelectSess('${x.id}')">${esc(x.title||'Session')}</button>`).join('')}</div>`:''}
-    ${SW?avswShell(session, body, swEndCards()):`<div id="logRoot" class="lay-${lgLay()} u-${wtUnit()}">${body}</div>${swEndCards()}`}`;
+    ${SW?avswShell(session, body, swEndCards()):`<div id="logRoot" class="lay-${lgLay()}">${body}</div>${swEndCards()}`}`;
   function swEndCards(){ return `${ANOTES_READY?`<div class="card anotes-card">
       <label class="anotes-lbl" for="aNotesSession">📝 Session notes <span class="sub">— cues, how it felt, anything for your coach</span></label>
       <textarea id="aNotesSession" class="anotes-ta" rows="3" placeholder="e.g. Snatches felt fast today, low back tight on the cleans — cue was stay over the bar longer…" oninput="athNotesInput('s',null,this.value)">${esc(curSession.athlete_notes.s||'')}</textarea>
@@ -10347,9 +10361,9 @@ function avswPageOfEx(exId){ const ps=avswPages(); if(exId==='fin') return ps.le
 function avswShell(session, body, endCards){
   return `<div class="card avsw-ov" id="avswOv"></div>
   <div class="avsw-sess" id="avswSess">
-    <div class="avsw-hdwrap"><div class="avsw-hd"><div class="avsw-hdtop"><button class="avsw-lnk" onclick="avswClose()">‹ Overview</button><span class="avsw-dt">${esc(fmtDate(session.session_date))}</span>${wtSwitch()}</div>
+    <div class="avsw-hdwrap"><div class="avsw-hd"><div class="avsw-hdtop"><button class="avsw-lnk" onclick="avswClose()">‹ Overview</button><span class="avsw-dt">${esc(fmtDate(session.session_date))}</span></div>
       <div class="avsw-ttl">${esc(session.title||'Training')}</div><div id="avswBar"></div></div></div>
-    <div id="logRoot" class="lay-${lgLay()} u-${wtUnit()} avsw-pages"><div class="avsw-page avsw-notepg" hidden></div>${body}<div class="avsw-page avsw-finpg">${endCards}</div></div>
+    <div id="logRoot" class="lay-${lgLay()} avsw-pages"><div class="avsw-page avsw-notepg" hidden></div>${body}<div class="avsw-page avsw-finpg">${endCards}</div></div>
     <div class="avsw-ftwrap"><div class="avsw-ft" id="avswFt"></div></div>
   </div>`; }
 function avswOvHtml(){
@@ -10359,7 +10373,7 @@ function avswOvHtml(){
     h+=`<div class="avsw-cnote" onclick="avswOpen(0)"><span class="avsw-circ ${read&&d.mine.length?'ok':'i'}">${read&&d.mine.length?'✓':'i'}</span><div class="avsw-cn-txt"><div class="avsw-cn-t">Coach Instructions</div><div class="avsw-cn-pv">${esc(pv)}</div>
       <div class="avsw-cn-rd ${read&&d.mine.length?'ok':'new'}">${!d.mine.length?'▶ Tap to watch':read?'✓ Read':'● New · tap to read'}</div></div></div>`; }
   _avsw.units.forEach((u,i)=>{ const ok=avswUnitDone(u), L=avswLetter(i);
-    h+=`<div class="avsw-ovgrp">${u.items.map((it,k)=>`<div class="avsw-ovex" onclick="avswOpenUnit(${i})"><span class="avsw-circ ${ok?'ok':''}">${ok?'✓':(u.items.length>1?L+(k+1):L)}</span><div class="avsw-ovtx"><div class="avsw-ovnm">${esc(it.name)}</div><div class="avsw-ovrx">${esc(it.rx)}</div></div>${k===0?'<span class="avsw-chev">›</span>':''}</div>`).join('')}</div>`; });
+    h+=`<div class="avsw-ovgrp">${u.items.map((it,k)=>`<div class="avsw-ovex" onclick="avswOpenUnit(${i})"><span class="avsw-circ ${ok?'ok':''}">${ok?'✓':(u.items.length>1?L+(k+1):L)}</span><div class="avsw-ovtx"><div class="avsw-ovnm">${esc(it.name)}</div><div class="avsw-ovrx">${esc(wtText(it.rx,wtUnit(it.exId)))}</div></div>${k===0?'<span class="avsw-chev">›</span>':''}</div>`).join('')}</div>`; });
   const unread=d && d.mine.length && !read, started=Object.values(logState||{}).some(x=>x.done);
   h+=`<button class="btn avsw-start" onclick="avswStart()">${unread?'Read coach notes, then start ›':started?'Continue session ›':'Start session ›'}</button>`;
   return h; }
