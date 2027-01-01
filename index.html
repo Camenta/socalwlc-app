@@ -128,7 +128,7 @@
   .avsw-pname span:first-child{overflow:hidden;text-overflow:ellipsis}
   .avsw-pages{flex:1;min-height:0;width:100%;max-width:760px;margin:0 auto;display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none;position:relative;overscroll-behavior-x:contain}
   .avsw-pages::-webkit-scrollbar{display:none}
-  .avsw-page{flex:0 0 100%;width:100%;scroll-snap-align:start;scroll-snap-stop:always;overflow-y:auto;padding:14px 12px 28px;-webkit-overflow-scrolling:touch}
+  .avsw-page{flex:0 0 100%;width:100%;scroll-snap-align:start;scroll-snap-stop:always;overflow-y:auto;padding:14px 12px 84px;-webkit-overflow-scrolling:touch}
   .avsw-page[hidden]{display:none}
   .avsw-pages .ex-caret,.avsw-pages .ex-next{display:none}
   .avsw-pages .av-head{cursor:default}
@@ -458,7 +458,7 @@
   .tk-status{flex:1;font-size:12px}
   .tk-listwrap{margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
   .tk-hd{font-size:12px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);margin-bottom:8px}
-  .tk-list{display:flex;flex-direction:column;gap:8px;max-height:44vh;overflow-y:auto}
+  .tk-list{display:flex;flex-direction:column;gap:8px}
   .tk-row{display:flex;align-items:center;gap:10px;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:9px 11px}
   .tk-row.tk-done{opacity:.5}
   .tk-main{flex:1;min-width:0}
@@ -469,8 +469,8 @@
   .tk-del{flex:none;width:26px;height:26px;border-radius:7px;border:1px solid var(--line);background:var(--panel2);color:var(--muted);font-size:12px;cursor:pointer;line-height:1}
   .tk-del:hover{border-color:var(--accent);color:var(--accent)}
   .tk-clear{float:right;margin-top:-4px;font-size:11px}
-  .tk-kinds{display:grid;grid-template-columns:repeat(2,1fr);gap:7px}
-  @media(min-width:560px){.tk-kinds{grid-template-columns:repeat(4,1fr)}}
+  .tk-kinds{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+  @media(min-width:560px){.tk-kinds{grid-template-columns:repeat(4,minmax(0,1fr))}}
   .tk-kind{background:var(--panel2);border:1px solid var(--line);color:var(--muted);border-radius:10px;padding:10px 8px;font:inherit;font-size:13px;font-weight:800;cursor:pointer}
   .tk-kind.on{background:rgba(232,100,60,.16);border-color:var(--accent);color:var(--text)}
   .tk-phrow{display:flex;align-items:center;gap:8px}
@@ -482,6 +482,7 @@
   .tk-reply b{color:var(--accent2)}.tk-when{color:var(--muted);font-size:11px;margin-left:6px}
   .tk-repta{min-height:64px;margin-top:8px}
   .tk-row{flex-wrap:wrap}
+  @media(max-width:560px){.tk-main{flex-basis:100%}.tk-rowact{width:100%}.tk-rowact .cbtn{flex:1}}
   .tk-filt{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
   .tk-filt button{background:var(--panel2);border:1px solid var(--line);color:var(--muted);border-radius:999px;padding:4px 10px;font:inherit;font-size:11.5px;font-weight:700;cursor:pointer}
   .tk-filt button.on{border-color:var(--accent2);color:var(--text)}.tk-filt b{color:var(--accent)}
@@ -497,6 +498,19 @@
   .rv-pip.cur{outline:2px solid var(--accent);outline-offset:1px;color:var(--text)}
   .vst-btn.disabled{opacity:.4;pointer-events:none}
   .lg-add{display:inline-block;margin:9px 14px;color:var(--accent2);font-weight:700;font-size:12px;cursor:pointer;user-select:none}
+  .lg-fill>td>div{display:flex;gap:6px;max-width:440px}
+  #logRoot .logtable tr.lg-fill>td{text-align:left;padding:8px 4px}
+  @media(max-width:700px){#logRoot .logtable tr.lg-fill,#logRoot .logtable tr.lg-fill>td{display:block}}
+  .lg-fill button{flex:1;background:rgba(60,158,232,.14);border:1px solid var(--accent2);color:var(--text);border-radius:9px;padding:10px 12px;font:inherit;font-size:13.5px;font-weight:800;cursor:pointer}
+  .lg-fill button.x{flex:none;width:42px;background:var(--panel2);border-color:var(--line);color:var(--muted)}
+  #restT{position:fixed;left:12px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:70}
+  body:not(:has(#logRoot)) #restT:not(.run),body:has(.avsw-sess:not(.open)) #restT:not(.run){display:none}
+  .rt-btn{background:var(--panel2);border:1px solid var(--accent2);color:var(--text);border-radius:999px;padding:10px 15px;font:inherit;font-size:14px;font-weight:800;cursor:pointer;box-shadow:0 4px 16px rgba(0,0,0,.45);font-variant-numeric:tabular-nums}
+  #restT.run .rt-btn{background:var(--accent2);color:#fff;font-size:18px}
+  .rt-pop{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:8px;width:228px;box-shadow:0 8px 28px rgba(0,0,0,.55)}
+  .rt-hd{font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);margin-bottom:8px}
+  .rt-pre{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}.rt-run{display:flex;gap:7px;margin-top:7px}.rt-run button{flex:1}
+  .rt-pop button{background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:9px;padding:11px 4px;font:inherit;font-size:14px;font-weight:800;cursor:pointer}
   .ex-foot{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
   .lg-tickall{color:var(--good);border:1px solid rgba(52,211,153,.4);border-radius:8px;padding:5px 11px;margin:9px 14px}
   .lg-tickall:hover{background:rgba(52,211,153,.12)}
@@ -659,9 +673,9 @@
   .av-day-dot.rest{background:#3a4754}
   .av-day-dot.draft{background:var(--warn)}
   /* expandable week — each day shows its sessions */
-  .cwd-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:8px}
-  @media(max-width:1100px){.cwd-grid{grid-template-columns:repeat(4,1fr)}}
-  @media(max-width:680px){.cwd-grid{grid-template-columns:repeat(2,1fr)}}
+  .cwd-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px}
+  @media(max-width:1100px){.cwd-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+  @media(max-width:680px){.cwd-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
   .cwd-col{background:#0e151c;border:1px solid var(--line);border-radius:11px;padding:9px;min-height:96px;display:flex;flex-direction:column;gap:6px}
   .cwd-col.today{border-color:var(--accent)}
   .cwd-hd{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:1px}
@@ -669,6 +683,7 @@
   .cwd-col.today .cwd-dow{color:var(--accent)}
   .cwd-dnum{font-size:15px;font-weight:800;color:var(--text)}
   .cwd-sess{background:var(--panel2);border:1px solid var(--line);border-left:3px solid var(--accent2);border-radius:8px;padding:7px 9px;cursor:pointer;transition:border-color .12s}
+  .cwd-sess{min-width:0}
   .cwd-sess.draft{border-left-color:var(--warn)}
   .cwd-sess:hover{border-color:var(--accent2)}
   .cwd-sess.on{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
@@ -790,7 +805,11 @@
   .cw-tpltbl td{padding:3px 6px;border-top:1px solid var(--line);color:var(--text)}
   .cw-tpltbl td.num{text-align:right;font-variant-numeric:tabular-nums}
   .cw-tpltbl td.sub{color:var(--muted)}
-  .cwd-st{font-size:12px;font-weight:700;color:var(--text);display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+  /* title = always two lines tall + chips on their own line, so the stat boxes line up across the week */
+  .cwd-st{font-size:12px;font-weight:700;color:var(--text);line-height:1.3;min-height:2.6em;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow-wrap:anywhere}
+  .cwd-chips{display:flex;align-items:center;gap:4px;flex-wrap:wrap;margin-top:5px;min-height:14px}
+  .cwd-dchip.live{color:var(--accent2);background:rgba(56,160,255,.14)}
+  body.view-coach #app:has(.cwd-grid){max-width:min(1320px,96vw)}
   .cwd-dchip{font-size:8px;font-weight:800;text-transform:uppercase;letter-spacing:.3px;color:var(--warn);background:rgba(232,158,60,.16);border-radius:6px;padding:1px 5px}
   .cwd-sx{font-size:10.5px;color:var(--muted);margin-top:3px;line-height:1.35}
   .cwd-sm{font-size:10px;color:var(--accent2);font-weight:700;margin-top:3px}
@@ -815,15 +834,15 @@
   .cw-wkphase{font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.4px;color:var(--accent2);background:rgba(56,160,255,.12);border-radius:6px;padding:2px 8px}
   .cw-wkstats{display:inline-flex;gap:10px;margin-left:auto;align-items:center;flex-wrap:wrap}
   .cw-wkstat{font-size:10.5px;color:var(--muted)} .cw-wkstat b{color:var(--text);font-weight:800}
-  .cwd-badges{display:grid;grid-template-columns:repeat(4,1fr);gap:3px;margin-top:6px}
-  .cwd-badge{text-align:center;background:#0b1219;border:1px solid var(--line);border-radius:6px;padding:3px 0}
+  .cwd-badges{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px;margin-top:6px}
+  .cwd-badge{text-align:center;background:#0b1219;border:1px solid var(--line);border-radius:6px;padding:3px 0;min-width:0}
   .cwd-badge b{display:block;font-size:11px;font-weight:800;color:var(--text);line-height:1.1}
-  .cwd-badge span{display:block;font-size:7.5px;font-weight:800;text-transform:uppercase;letter-spacing:.3px;color:var(--muted);margin-top:1px}
+  .cwd-badge span{display:block;font-size:7.5px;font-weight:800;text-transform:uppercase;letter-spacing:.3px;color:var(--muted);margin-top:1px;white-space:nowrap}
   .cwd-exlist{margin-top:7px;display:flex;flex-direction:column;gap:5px}
   .cwd-ex{display:flex;gap:6px}
   .cwd-exl{flex:none;width:15px;height:15px;border-radius:50%;border:1px solid var(--line);font-size:8px;font-weight:800;color:var(--muted);display:flex;align-items:center;justify-content:center;margin-top:1px}
   .cwd-exb{min-width:0;flex:1}
-  .cwd-exn{font-size:10.5px;font-weight:700;color:var(--text);line-height:1.25}
+  .cwd-exn{overflow-wrap:anywhere;font-size:10.5px;font-weight:700;color:var(--text);line-height:1.25}
   .cwd-exs{font-size:9.5px;color:var(--muted);line-height:1.3;margin-top:1px}
   .cw-loadmore{text-align:center;padding:9px;border:1px dashed var(--line);border-radius:9px;color:var(--accent2);font-weight:800;font-size:12px;cursor:pointer;margin:2px 0 12px}
   .cw-loadmore:hover{border-color:var(--accent2)}
@@ -836,7 +855,7 @@
   .cwr-mon{font-weight:800;font-size:13px}
   .cwr-nav{background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:6px;width:24px;height:24px;cursor:pointer;font-size:14px;line-height:1;padding:0}
   .cwr-nav:hover{border-color:var(--accent2)}
-  .cwr-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:2px}
+  .cwr-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px}
   .cwr-dow{font-size:9px;color:var(--muted);text-align:center;font-weight:700;padding-bottom:2px}
   .cwr-cell{position:relative;aspect-ratio:1;border:none;background:none;color:var(--text);border-radius:7px;cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:11.5px;padding:0;font-family:inherit}
   .cwr-cell.empty{cursor:default}
@@ -1096,8 +1115,8 @@ table.roster tr.rarch td{opacity:.55}
   .hero-streak{text-align:right}
   .hero-streak .big{font-size:30px;font-weight:800;color:var(--accent)}
   .hero-streak .lbl{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px}
-  .grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:14px}
-  @media(max-width:760px){.grid4{grid-template-columns:repeat(2,1fr)}}
+  .grid4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:14px}
+  @media(max-width:760px){.grid4{grid-template-columns:repeat(2,minmax(0,1fr))}}
   .stat{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:14px}
   .stat .big{font-size:26px;font-weight:800}
   .stat .lbl{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.6px}
@@ -1184,9 +1203,9 @@ table.roster tr.rarch td{opacity:.55}
   .drng button{background:var(--panel2);border:1px solid var(--line);color:var(--muted);padding:7px 13px;cursor:pointer;font-size:12.5px;font-weight:700;border-radius:8px}
   .drng button.on{background:var(--accent2);border-color:var(--accent2);color:#06121d}
   .dr-label{font-size:12px;color:var(--accent2);font-weight:700;margin-left:auto}
-  .dev-stats{display:grid;grid-template-columns:repeat(6,1fr);gap:12px}
-  @media(max-width:820px){.dev-stats{grid-template-columns:repeat(3,1fr)}}
-  @media(max-width:520px){.dev-stats{grid-template-columns:repeat(2,1fr)}}
+  .dev-stats{margin-bottom:14px;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}
+  @media(max-width:820px){.dev-stats{grid-template-columns:repeat(3,minmax(0,1fr))}}
+  @media(max-width:520px){.dev-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
   .dev-stat{background:var(--panel2);border:1px solid var(--line);border-radius:11px;padding:14px 16px}
   .dev-stat .v{font-size:23px;font-weight:800;color:var(--text)}
   .dev-stat .l{font-size:10px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);margin-top:3px}
@@ -1531,9 +1550,9 @@ table.roster tr.rarch td{opacity:.55}
   .mc2-db .l{font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:.5px;color:var(--muted)}
   .mc2-db .v{font-size:14px;font-weight:700;color:var(--text)}
   /* plan calendar month */
-  .px-dow{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin-bottom:6px}
+  .px-dow{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;margin-bottom:6px}
   .px-dow span{font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.4px;color:var(--muted);padding-left:3px}
-  .px-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
+  .px-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
   .px-cell{min-height:84px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:5px 6px;display:flex;flex-direction:column;gap:3px}
   .px-cell.dim{background:transparent;border-color:transparent}
   .px-cell.today{outline:2px solid var(--accent)}
@@ -1541,14 +1560,14 @@ table.roster tr.rarch td{opacity:.55}
   .px-ph{font-size:9.5px;font-weight:800;text-transform:uppercase;letter-spacing:.3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .px-comp{font-size:10px;font-weight:700;color:#fff;border-radius:4px;padding:2px 5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
   /* plan calendar year (12 minis) */
-  .pm-year{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
-  @media(max-width:900px){.pm-year{grid-template-columns:repeat(2,1fr)}}
+  .pm-year{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+  @media(max-width:900px){.pm-year{grid-template-columns:repeat(2,minmax(0,1fr))}}
   .pm-card{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:11px;cursor:pointer}
   .pm-card:hover{border-color:var(--accent2)}
   .pm-card h4{margin:0 0 7px;font-size:13px}
-  .pm-dow{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;margin-bottom:3px}
+  .pm-dow{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;margin-bottom:3px}
   .pm-dow span{font-size:8px;text-align:center;color:#5f748a}
-  .pm-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:2px}
+  .pm-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px}
   .pm-d{aspect-ratio:1;display:flex;align-items:center;justify-content:center;font-size:9px;color:var(--muted);border-radius:3px;position:relative}
   .pm-d.dim{visibility:hidden}
   .pm-d.today{outline:1.5px solid var(--accent);color:var(--text);font-weight:800}
@@ -1562,21 +1581,21 @@ table.roster tr.rarch td{opacity:.55}
   .calx-nav{display:flex;gap:4px}
   .calx-nav button{background:var(--panel2);border:1px solid var(--line);color:var(--text);height:32px;min-width:32px;border-radius:7px;cursor:pointer;font-size:14px;font-weight:700;padding:0 10px}
   .calx-nav button:hover{border-color:var(--accent2)}
-  .cx-year{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
-  @media(max-width:900px){.cx-year{grid-template-columns:repeat(2,1fr)}}
+  .cx-year{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+  @media(max-width:900px){.cx-year{grid-template-columns:repeat(2,minmax(0,1fr))}}
   .cx-mini{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px;cursor:pointer}
   .cx-mini:hover{border-color:var(--accent2)}
   .cx-mini h4{margin:0 0 6px;font-size:13px;color:var(--text)}
-  .cx-mini-dow{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;margin-bottom:3px}
+  .cx-mini-dow{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;margin-bottom:3px}
   .cx-mini-dow span{font-size:8px;text-align:center;color:#5f748a}
-  .cx-mini-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:2px}
+  .cx-mini-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px}
   .cx-md{aspect-ratio:1;display:flex;align-items:center;justify-content:center;font-size:9px;color:var(--muted);position:relative;border-radius:3px}
   .cx-md.dim{visibility:hidden}
   .cx-md.today{background:var(--accent);color:#fff;font-weight:700}
   .cx-md .cx-dot{width:4px;height:4px;border-radius:50%;position:absolute;bottom:1px;right:1px}
-  .cx-dow{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin-bottom:6px}
+  .cx-dow{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;margin-bottom:6px}
   .cx-dow span{font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;padding-left:4px}
-  .cx-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
+  .cx-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
   .cx-cell{min-height:96px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:5px 6px;display:flex;flex-direction:column;gap:3px;cursor:pointer}
   .cx-cell:hover{border-color:var(--accent2)}
   .cx-cell.dim{opacity:.35;cursor:default}
@@ -1585,7 +1604,7 @@ table.roster tr.rarch td{opacity:.55}
   .cx-cell.today .cx-date{color:var(--accent)}
   .cx-ev{font-size:10px;font-weight:600;color:#fff;border-radius:4px;padding:2px 5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
   .cx-ev.cont{opacity:.5}
-  .cx-week{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
+  .cx-week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
   .cx-wcol{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px;min-height:300px;display:flex;flex-direction:column;gap:4px;cursor:pointer}
   .cx-wcol.today{border-color:var(--accent)}
   .cx-wcol h5{margin:0;font-size:11px;color:var(--muted);text-align:center;text-transform:uppercase;letter-spacing:.5px}
@@ -1698,7 +1717,7 @@ table.roster tr.rarch td{opacity:.55}
   /* Program viewer (month / week / day) */
   .pv-wrap{max-width:1020px;margin:0 auto;padding:18px 22px 80px}
   .pv-sub{font-size:12.5px;color:var(--muted);margin-bottom:14px}
-  .pv-cal{display:grid;grid-template-columns:60px repeat(7,1fr);gap:6px}
+  .pv-cal{display:grid;grid-template-columns:60px repeat(7,minmax(0,1fr));gap:6px}
   .pv-dowh{font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.4px;color:var(--muted);text-align:center;padding:4px 0}
   .pv-wklabel{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:11px;font-weight:800;color:var(--muted)}
   .pv-wklabel .wv{width:11px;height:11px;border-radius:3px}
@@ -1769,8 +1788,8 @@ table.roster tr.rarch td{opacity:.55}
   table.sb-grid th .wkx:hover,table.sb-grid td.setlbl .setx:hover{color:var(--bad)}
   #schBuildModal select.cw-sel{min-width:120px}
   /* Team Hub */
-  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
-  @media(max-width:820px){.grid2{grid-template-columns:1fr}}
+  .grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+  @media(max-width:820px){.grid2{grid-template-columns:minmax(0,1fr)}}
   .ann-compose{display:flex;flex-direction:column;gap:8px;margin-bottom:14px}
   .ann-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
   .annr{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
@@ -1850,7 +1869,7 @@ table.roster tr.rarch td{opacity:.55}
   .gif-q{flex:1;background:#0e151c;border:1px solid var(--line);border-radius:8px;padding:9px 12px;color:var(--text);font-size:14px}
   .gif-q:focus{outline:none;border-color:var(--accent2)}
   .gif-x{cursor:pointer;font-size:18px;color:var(--muted);padding:0 6px}
-  .gif-grid{overflow-y:auto;padding:8px;display:grid;grid-template-columns:repeat(3,1fr);gap:6px;flex:1}
+  .gif-grid{overflow-y:auto;padding:8px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;flex:1}
   .gif-item{width:100%;border-radius:8px;cursor:pointer;background:var(--panel2);min-height:70px;object-fit:cover}
   .gif-item:hover{outline:2px solid var(--accent2)}
   .gif-load{grid-column:1/-1;text-align:center;color:var(--muted);padding:22px;font-size:13px}
@@ -1920,8 +1939,11 @@ table.roster tr.rarch td{opacity:.55}
   .cuechip .cue-x:hover{color:var(--bad)}
   .cue-add{font-size:11.5px;font-weight:700;color:var(--muted);border:1px dashed var(--line);border-radius:8px;padding:4px 10px;cursor:pointer}
   .cue-add:hover{color:var(--accent2);border-color:var(--accent2)}
-  .ov-box{max-width:640px}
-  .ov-hd{display:flex;align-items:center;justify-content:space-between;margin-bottom:4px}
+  .ov-box{max-width:640px;max-height:calc(100vh - 48px);max-height:calc(100dvh - 48px);overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+  .ov-hd{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:4px}
+  .ov-box>.ov-hd{position:sticky;top:-14px;z-index:5;background:#0c1116;margin:-14px -14px 4px;padding:12px 14px 8px}
+  .ov-hd .vid-x{flex:none}
+  @media(max-width:560px){.vid-modal{padding:12px}.ov-box{max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px)}}
   .ov-hd .vid-x{position:static}
   .cue-cats{display:flex;gap:7px;flex-wrap:wrap}
   .cue-cat{background:var(--panel2);border:1px solid var(--line);border-radius:9px;color:var(--text);font-weight:700;font-size:13px;padding:8px 14px;cursor:pointer}
@@ -2049,7 +2071,7 @@ table.roster tr.rarch td{opacity:.55}
     #logRoot.lay-full td.c-tgt .tg-mob b{font-size:19px}
     #logRoot.lay-full td.c-tgt .tg-mob small{font-size:13px}
     #logRoot td.c-reps::before,#logRoot td.c-kg::before{display:block;font-size:9.5px;font-weight:800;letter-spacing:.5px;color:var(--muted);text-align:center;margin-bottom:2px}
-    #logRoot td.c-reps::before{content:'REPS'}#logRoot td.c-kg::before{content:'KG'}   /* both layouts */
+    #logRoot td.c-reps::before{content:'REPS'}#logRoot td.c-kg::before{content:'KG'}#logRoot.u-lb td.c-kg::before{content:'LB'}   /* both layouts */
     #logRoot.lay-full td.c-lts{margin-left:26px}
     #logRoot.lay-full td.c-more,#logRoot.lay-full td.c-chips{display:none!important}
     /* Compact: one line; ⋯ opens lights/effort/miss/video; chips summarise what's set */
@@ -2116,7 +2138,7 @@ table.roster tr.rarch td{opacity:.55}
   .cvt td.cva.nolog{text-align:left;padding-left:18px;color:var(--muted)}
   .cvt .setn{color:var(--muted);font-weight:700;width:42px}
   .cvt td.cva .cv-act{white-space:nowrap}
-  body.view-coach .cv-tiles{display:grid;grid-template-columns:repeat(8,1fr);gap:9px}
+  body.view-coach .cv-tiles{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:9px}
   body.view-coach .cv-tile{flex-direction:column;align-items:flex-start;gap:2px;padding:9px 12px}
   body.view-coach .cv-tile b{font-size:18px}
   body.view-coach .cvx-name{font-size:15px}
@@ -2125,11 +2147,11 @@ table.roster tr.rarch td{opacity:.55}
   body.view-coach .cvx-note{margin:11px 16px;padding:9px 13px}
   body.view-coach .cue-row{margin:10px 16px 0}
   body.view-coach .addrow{margin:4px 16px 6px}
-  @media(max-width:980px){ body.view-coach .cv-tiles{grid-template-columns:repeat(4,1fr)} }
+  @media(max-width:980px){ body.view-coach .cv-tiles{grid-template-columns:repeat(4,minmax(0,1fr))} }
   .b-x.arm{color:var(--bad);font-size:11px;font-weight:800}
   /* live session summary */
   .ss-head{font-size:13px;font-weight:700;color:var(--good);margin-bottom:12px}
-  .ss-tiles{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;margin-bottom:12px}
+  .ss-tiles{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;margin-bottom:12px}
   .ss-tile{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px 14px}
   .ss-v{font-size:22px;font-weight:800;color:var(--text)}
   .ss-p{font-size:13px;font-weight:600;color:var(--muted)}
@@ -2140,7 +2162,7 @@ table.roster tr.rarch td{opacity:.55}
   .ss-ex td{padding:7px 8px;border-top:1px solid var(--line)}
   .ss-ex td:first-child{font-weight:700}
   .ss-ex td:not(:first-child){color:var(--muted);text-align:right}
-  @media(max-width:760px){.ss-tiles{grid-template-columns:repeat(3,1fr)}}
+  @media(max-width:760px){.ss-tiles{grid-template-columns:repeat(3,minmax(0,1fr))}}
   /* #4 session-summary closing page */
   .sess-summary{position:fixed;inset:0;z-index:120;background:var(--bg);overflow-y:auto;display:none;padding:26px 16px 40px}
   .sess-summary.on{display:block}
@@ -2149,7 +2171,7 @@ table.roster tr.rarch td{opacity:.55}
   .ss-check{flex:none;width:46px;height:46px;border-radius:50%;background:rgba(52,211,153,.16);color:var(--good);font-size:24px;font-weight:800;display:flex;align-items:center;justify-content:center}
   .ssh h2{margin:0;font-size:22px;color:var(--text)}
   .ssh-sub{color:var(--muted);font-size:13px;margin-top:2px}
-  .ss-hero{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:14px}
+  .ss-hero{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:14px}
   .ss-exsum{margin-bottom:16px}
   .ss-reflect{margin-bottom:16px}
   .ss-reflect label{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700;color:var(--text);margin-bottom:6px}
@@ -2160,7 +2182,7 @@ table.roster tr.rarch td{opacity:.55}
   .ss-done{width:100%;padding:13px;font-size:15px}
   .ss-done:disabled{opacity:.45;cursor:default}
   .ss-donesub{text-align:center;color:var(--muted);font-size:12px;margin-top:8px}
-  @media(max-width:760px){.ss-hero{grid-template-columns:repeat(2,1fr)}}
+  @media(max-width:760px){.ss-hero{grid-template-columns:repeat(2,minmax(0,1fr))}}
   .ss-rpe{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin:4px 0 2px;padding:11px 13px;background:var(--panel2);border:1px solid var(--line);border-radius:10px}
   .ss-rpe-q{font-weight:800;font-size:13px;color:var(--text)}
   .ss-rpe label{font-size:12px;color:var(--muted);display:inline-flex;align-items:center;gap:6px}
@@ -2211,7 +2233,8 @@ table.roster tr.rarch td{opacity:.55}
   /* ---- Reports ---- */
   .rpt-controls{display:flex;flex-direction:column;gap:12px}
   .rpt-row{display:flex;gap:16px;flex-wrap:wrap;align-items:flex-end}
-  .rpt-fld{display:flex;flex-direction:column;gap:5px}
+  .rpt-fld{display:flex;flex-direction:column;gap:5px;min-width:0;max-width:100%}
+  .scopesel{background:#0e151c;border:1px solid var(--line);border-radius:8px;color:var(--text);font:inherit;font-size:13px;font-weight:700;padding:7px 10px;cursor:pointer;max-width:100%;min-width:0}
   .rpt-fld label{font-size:10px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);font-weight:700}
   .rpt-fld input,.rpt-fld textarea{background:var(--bg);border:1px solid var(--line);border-radius:8px;color:var(--text);padding:8px 10px;font:inherit;font-size:13px}
   .rpt-fld textarea{resize:vertical;min-height:54px}
@@ -2251,7 +2274,7 @@ table.roster tr.rarch td{opacity:.55}
   .rpt-thr th.on,.rpt-thr td.on{background:rgba(62,201,122,.16);color:var(--good);font-weight:800;border-color:var(--good)}
   .rpt-note{font-size:11px;color:var(--muted);margin-top:8px;white-space:pre-wrap}
   .rpt-story{font-size:12.5px;margin-top:10px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:9px 11px}
-  .rpt-tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+  .rpt-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
   .rpt-tile{background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:9px 10px;text-align:center}
   .rpt-tile .v{font-size:18px;font-weight:800;color:var(--text)}
   .rpt-tile .l{font-size:9.5px;text-transform:uppercase;letter-spacing:.4px;color:var(--muted);margin-top:2px}
@@ -2291,7 +2314,7 @@ table.roster tr.rarch td{opacity:.55}
   .mrev-older{margin-top:14px}
   .mrev-olbl{font-size:11px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);font-weight:700;margin-bottom:7px}
   .mrev-older .rep-item{margin-top:7px}
-  @media (max-width:760px){ .rpt-2col{grid-template-columns:1fr} .rpt-tiles{grid-template-columns:repeat(2,1fr)} .report{padding:20px 16px} }
+  @media (max-width:760px){ .rpt-2col{grid-template-columns:1fr} .rpt-tiles{grid-template-columns:repeat(2,minmax(0,1fr))} .report{padding:20px 16px} }
 
   /* ============ REPORTS REDESIGN (rptx) — executive layout, light/dark themeable ============ */
   .rptx{--rx-sans:"Helvetica Neue",Helvetica,Arial,system-ui,sans-serif;
@@ -2332,7 +2355,7 @@ table.roster tr.rarch td{opacity:.55}
   .rptx .rx-badge .goal{font-size:10.5px;color:var(--rx-accent);margin-top:5px;font-weight:700}
   /* exec */
   .rptx .rx-eyebrow2{font:700 10px/1 var(--rx-sans);letter-spacing:.16em;text-transform:uppercase;color:var(--rx-muted2)}
-  .rptx .rx-kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:var(--rx-line);border:1px solid var(--rx-line);border-radius:10px;overflow:hidden;margin-top:11px}
+  .rptx .rx-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--rx-line);border:1px solid var(--rx-line);border-radius:10px;overflow:hidden;margin-top:11px}
   .rptx .rx-kpi{background:var(--rx-card);padding:12px 14px}
   .rptx .rx-kpi .l{font:700 9px/1.2 var(--rx-sans);letter-spacing:.08em;text-transform:uppercase;color:var(--rx-muted)}
   .rptx .rx-kpi .v{font:800 25px/1.05 var(--rx-sans);letter-spacing:-.01em;margin-top:4px;display:flex;align-items:baseline;gap:6px}
@@ -2376,7 +2399,7 @@ table.roster tr.rarch td{opacity:.55}
   .rptx .rx-tbl tr.rx-grp td{font:700 9px/1 var(--rx-sans);letter-spacing:.08em;text-transform:uppercase;color:var(--rx-muted);padding-top:11px;border-bottom:none}
   .rptx .rx-line{font-size:12.5px;color:var(--rx-ink);margin-bottom:6px}
   /* ladder + progress */
-  .rptx .rx-ladder{display:grid;grid-template-columns:repeat(6,1fr);gap:1px;background:var(--rx-line);border:1px solid var(--rx-line);border-radius:8px;overflow:hidden;margin-top:11px}
+  .rptx .rx-ladder{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:1px;background:var(--rx-line);border:1px solid var(--rx-line);border-radius:8px;overflow:hidden;margin-top:11px}
   .rptx .rx-ladder .cell{background:var(--rx-card);padding:7px 3px;text-align:center}
   .rptx .rx-ladder .cell.on{background:var(--rx-navy);color:#fff}
   .rptx[data-theme="dark"] .rx-ladder .cell.on{background:var(--rx-accent)}
@@ -2386,7 +2409,7 @@ table.roster tr.rarch td{opacity:.55}
   .rptx .rx-prog{height:7px;border-radius:20px;background:var(--rx-line);margin:12px 0 3px;overflow:hidden}
   .rptx .rx-prog i{display:block;height:100%;border-radius:20px;background:var(--rx-accent)}
   /* clusters */
-  .rptx .rx-clusters{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}
+  .rptx .rx-clusters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
   .rptx .rx-cluster{border:1px solid var(--rx-line);border-radius:11px;padding:12px 14px}
   .rptx .rx-cluster .ct{font:700 9.5px/1 var(--rx-sans);letter-spacing:.11em;text-transform:uppercase;color:var(--rx-accent);margin-bottom:10px}
   .rptx .rx-cluster .row{display:flex;justify-content:space-between;align-items:baseline;padding:5px 0;border-bottom:1px solid var(--rx-line2)}
@@ -3202,7 +3225,7 @@ window.tkPick=(k)=>{ tkKind=k; const K=TK_KINDS.find(x=>x[0]===k);
   document.querySelectorAll('.tk-kind').forEach(b=>b.classList.toggle('on', b.dataset.k===k));
   const l=document.getElementById('ticketLbl'); if(l) l.textContent=K[3];
   const ta=document.getElementById('ticketMsg'); if(ta) ta.placeholder=K[4]; };
-window.tkSetFilter=(f)=>{ tkFilter=f; openTicketModal(); };
+window.tkSetFilter=(f)=>{ tkFilter=f; openTicketModal(true); };
 let tkPhoto=null, _tkRows=[];   // a photo picked but not sent yet · the rows on screen (for replies)
 function tkRowHtml(t, coach, signed){
   const c=t.context||{}; const d=new Date(t.created_at); const ds=MONS[d.getMonth()]+' '+d.getDate();
@@ -3215,7 +3238,9 @@ function tkRowHtml(t, coach, signed){
   return `<div class="tk-row${done&&coach?' tk-done':''}"><div class="tk-main"><span class="tk-ktag k-${K[0]}">${K[1]} ${K[2]}</span><div class="tk-msg">${esc(t.message)}</div>${photo}
     <div class="tk-meta">${meta}</div>${reps}<div id="tkRep_${t.id}"></div></div>${act}</div>`;
 }
-window.openTicketModal=async()=>{
+window.openTicketModal=async(refresh)=>{   // refresh===true → repaint only if it's still open (never pop back up on someone who closed it)
+  const gone=()=>{ const m=document.getElementById('ticketModal'); return refresh===true && (!m || m.style.display==='none'); };
+  if(gone()) return;
   const coach = !!(me_ && me_.role==='coach');
   let listHtml='';
   if(TICKETS_READY){
@@ -3239,7 +3264,9 @@ window.openTicketModal=async()=>{
   const dis = TICKETS_READY?'':'disabled';
   const gate = TICKETS_READY?'':`<div class="note sub" style="color:var(--bad);margin-top:6px">Almost ready — run migration 39 in Supabase to switch reports on.</div>`;
   const K=TK_KINDS.find(x=>x[0]===tkKind)||TK_KINDS[0];
+  if(gone()) return;
   const typed=(document.getElementById('ticketMsg')||{}).value||'';
+  const oldBox=document.querySelector('#ticketModal .vid-box'), keepY=(refresh===true&&oldBox)?oldBox.scrollTop:0;
   ovModal('ticketModal', `<div class="ov-hd"><h2 style="margin:0">💬 Send us a message</h2><span class="vid-x" onclick="document.getElementById('ticketModal').style.display='none'">✕</span></div>
     <div class="tk-body">
       <div class="tk-kinds">${TK_KINDS.map(k=>`<button class="tk-kind${k[0]===K[0]?' on':''}" data-k="${k[0]}" onclick="tkPick('${k[0]}')">${k[1]} ${k[2]}</button>`).join('')}</div>
@@ -3252,6 +3279,7 @@ window.openTicketModal=async()=>{
       ${listHtml}
     </div>`);
   tkPaintPhoto();
+  if(keepY) document.querySelector('#ticketModal .vid-box').scrollTop=keepY;
 };
 window.tkPhotoPick=(inp)=>{ const f=inp.files&&inp.files[0]; inp.value=''; if(!f) return;
   const nm=(f.name||'').toLowerCase(), ext=(nm.split('.').pop()||'').replace(/[^a-z0-9]/g,''); const ct=f.type||CHAT_EXT_MIME[ext]||'';
@@ -3293,7 +3321,7 @@ window.submitTicket=async()=>{
   const K=TK_KINDS.find(x=>x[0]===tkKind)||TK_KINDS[0];
   const cr=await sb.from('profiles').select('id').eq('role','coach');
   if(!cr.error && res.data && res.data[0]) tkNotify((cr.data||[]).map(x=>x.id), 'ticket', res.data[0].id, K[1]+' '+msg);
-  setTimeout(openTicketModal, 500);   // show it in the list
+  setTimeout(()=>openTicketModal(true), 500);   // show it in the list
 };
 window.tkReplyOpen=(id)=>{ const box=document.getElementById('tkRep_'+id); if(!box) return;
   box.innerHTML=`<textarea class="tk-ta tk-repta" id="tkRepTa_${id}" placeholder="Write a reply — they’ll get a notification"></textarea>
@@ -3306,26 +3334,26 @@ window.tkReplySend=async(id)=>{
   const res=await sb.from('tickets').update({ context:ctx }).eq('id',id).select();
   if(res.error || !res.data || !res.data.length){ toast('Reply didn’t save — '+(res.error?res.error.message:'try again'), 'err'); return; }
   tkNotify([t.user_id], 'ticket_reply', id, body);
-  toast('Reply sent'); openTicketModal();
+  toast('Reply sent'); openTicketModal(true);
 };
 window.ticketResolve=async(id)=>{
   const res=await sb.from('tickets').update({ status:'resolved', resolved_at:new Date().toISOString() }).eq('id',id).select();
   if(res.error){ toast('Couldn’t resolve — '+res.error.message, 'err'); return; }
   const t=_tkRows.find(x=>x.id===id); if(t) tkNotify([t.user_id], 'ticket_resolved', id, t.message);
-  openTicketModal();
+  openTicketModal(true);
 };
 window.ticketDelete=async(id)=>{
   const res=await sb.from('tickets').delete().eq('id',id).select();
   if(res.error){ toast('Couldn’t delete — '+res.error.message, 'err'); return; }
   if(!res.data||!res.data.length){ toast('Run migration 49 to delete reports.', 'err'); return; }   // RLS blocked (pre-migration) = 0 rows, no error
-  openTicketModal();
+  openTicketModal(true);
 };
 window.ticketClearResolved=async()=>{
   const res=await sb.from('tickets').delete().eq('status','resolved').select();   // RLS scopes to this gym + coach
   if(res.error){ toast('Couldn’t clear — '+res.error.message, 'err'); return; }
   if(!res.data||!res.data.length){ toast('Nothing cleared — run migration 49 to enable deleting.', 'err'); return; }
   toast('Cleared '+res.data.length+' resolved report'+(res.data.length>1?'s':''));
-  openTicketModal();
+  openTicketModal(true);
 };
 
 /* ---------------- athlete ---------------- */
@@ -3458,7 +3486,7 @@ function alogLoadDraft(){   // call once at the top of a render, before rows are
 function alogOverlay(id){   // overlay any drafted edits onto a freshly-built logState row; flags a real restore
   if(!_alogDraft||!_alogDraft.sets) return; const d=_alogDraft.sets[id], st=logState[id]; if(!d||!st) return;
   ['reps','kg','lights','effort','miss','done'].forEach(f=>{
-    if(d[f]!==undefined && d[f]!==st[f]){ st[f]=d[f]; _alogRestored=true; } });
+    if(d[f]!==undefined && String(d[f]==null?'':d[f])!==String(st[f]==null?'':st[f])){   /* typed "75" and saved 75 are the same entry */ st[f]=d[f]; _alogRestored=true; } });
 }
 function alogSetStatus(kind){
   const el=document.getElementById('alogStatus'); if(!el) return;
@@ -5709,7 +5737,14 @@ function tgSplit(t){ t=String(t||'');
   const i=t.indexOf(' · '); if(i>0) return [t.slice(0,i), t.slice(i+3)];
   return [t,''];
 }
-function tgHtml(t){ const [a,b]=tgSplit(t); return `<span class="tg-desk">${esc(t)}</span><span class="tg-mob${a.length>16?' long':''}"><b>${esc(a)}</b>${b?`<small>${esc(b)}</small>`:''}</span>`; }
+// kg / lb is a per-phone VIEW setting. Everything stored — and everything the coach writes or reads — stays kg.
+function wtUnit(){ try{ return localStorage.getItem('wlc_unit')==='lb'?'lb':'kg'; }catch(e){ return 'kg'; } }
+function wtShow(kg){ if(kg===''||kg==null) return ''; if(wtUnit()==='kg') return kg; const n=parseFloat(kg); return isNaN(n)?'':Math.round(n/LB2KG*10)/10; }
+function wtRead(v){ if(wtUnit()==='kg') return v; const n=parseFloat(String(v).replace(',','.')); return isNaN(n)?'':Math.round(n*LB2KG*100)/100; }
+function wtText(t){ t=String(t==null?'':t); return wtUnit()==='kg'?t:t.replace(/(\d+(?:\.\d+)?)(\s*)kg\b/g,(m,n)=>wtShow(n)+' lb'); }
+window.wtSetUnit=(u)=>{ try{ localStorage.setItem('wlc_unit',u); }catch(e){} renderAthlete(athSelDate); };
+function wtSwitch(){ const u=wtUnit(); return `<span class="avsw-navsw" title="Show and type weights in kilos or pounds — your coach always sees kg">${['kg','lb'].map(x=>`<button class="${u===x?'on':''}" onclick="wtSetUnit('${x}')">${x}</button>`).join('')}</span>`; }
+function tgHtml(t){ const sp=tgSplit(t), a=wtText(sp[0]), b=wtText(sp[1]); t=wtText(t); return `<span class="tg-desk">${esc(t)}</span><span class="tg-mob${a.length>16?' long':''}"><b>${esc(a)}</b>${b?`<small>${esc(b)}</small>`:''}</span>`; }
 function lgChips(st){ const c=[];
   if(st.lights!=null && st.lights<3) c.push(st.lights+'/3 lights');
   if(st.effort) c.push('effort '+st.effort);
@@ -5730,7 +5765,7 @@ function rowHtml(key,i){
     <td class="c-n">${i+1}</td>
     <td class="tgt c-tgt">${st.added?'<span class="addedtag">added</span>':tgHtml(st.targetText)}</td>
     <td class="c-reps"><input class="cell" data-f="reps" value="${esc(st.reps)}" inputmode="numeric"></td>
-    <td class="c-kg"><input class="cell" data-f="kg" value="${esc(st.kg)}" inputmode="decimal"></td>
+    <td class="c-kg"><input class="cell" data-f="kg" value="${esc(wtShow(st.kg))}" inputmode="decimal"></td>
     <td class="c-miss"><input class="cell mini" data-f="miss" value="${esc(st.miss)}" inputmode="numeric"></td>
     <td class="c-lts"><span class="lights lg-lts" data-set="${key}" title="Tap: white = good lift, red = miss">${ltsDots(st.lights)}</span></td>
     <td class="c-eff">${effCells(key, st.effort)}</td>
@@ -5856,10 +5891,45 @@ window.athMarkAllDone=(exId)=>{
     alogTouch(id); });                                // per-set autosave, same as a manual tick
   recompute();
 };
+// changed a weight (or reps)? offer to copy it down to the sets that aren't done yet — one tap, never automatic,
+// because a ramp-up is supposed to have a different weight on every set
+function lgFillTargets(id, f){ const ex=curExercises.find(e=>e.setIds.includes(id)), st=logState[id]; if(!ex||!st||st[f]===''||st[f]==null) return [];
+  return ex.setIds.slice(ex.setIds.indexOf(id)+1).filter(k=>{ const s=logState[k]; return s && !s.done && !s.tickOnly && String(s[f])!==String(st[f]); }); }
+function lgFillOffer(id, f){
+  document.querySelectorAll('.lg-fill').forEach(x=>x.remove());
+  const n=lgFillTargets(id,f).length; if(!n) return;
+  const tr=document.querySelector('tr[data-set="'+id+'"]'); if(!tr) return;
+  const val=f==='kg' ? wtShow(logState[id].kg)+' '+wtUnit() : logState[id].reps+' reps';
+  tr.insertAdjacentHTML('afterend', `<tr class="lg-fill"><td colspan="13"><div><button onclick="lgFillGo('${id}','${f}')">↓ Use ${esc(val)} for the next ${n===1?'set':n+' sets'}</button><button class="x" onclick="this.closest('tr').remove()" aria-label="No thanks">✕</button></div></td></tr>`); }
+window.lgFillGo=(id,f)=>{ const v=logState[id]&&logState[id][f];
+  lgFillTargets(id,f).forEach(k=>{ logState[k][f]=v; const i=document.querySelector(`tr[data-set="${k}"] .cell[data-f="${f}"]`); if(i) i.value=f==='kg'?wtShow(v):v; alogTouch(k); });
+  document.querySelectorAll('.lg-fill').forEach(x=>x.remove()); recompute(); };
+/* ---- rest timer: counts to a clock time, so a locked phone or a reload doesn't lose it ---- */
+let _rt={ end:0, open:false, iv:null, ac:null };
+try{ _rt.end=parseInt(localStorage.getItem('wlc_rest_end')||'0',10)||0; if(_rt.end<Date.now()) _rt.end=0; }catch(e){}
+function rtSave(){ try{ if(_rt.end) localStorage.setItem('wlc_rest_end',_rt.end); else localStorage.removeItem('wlc_rest_end'); }catch(e){} }
+function rtMount(){ let h=document.getElementById('restT'); if(!h){ h=document.createElement('div'); h.id='restT'; document.body.appendChild(h); }
+  if(_rt.end && !_rt.iv) _rt.iv=setInterval(rtTick,250); rtPaint(); }
+function rtLeft(){ return Math.max(0, Math.ceil((_rt.end-Date.now())/1000)); }
+function rtPaint(){ const h=document.getElementById('restT'); if(!h) return; const run=!!_rt.end;
+  h.classList.toggle('run',run);
+  h.innerHTML=`${_rt.open?`<div class="rt-pop"><div class="rt-hd">Rest timer</div><div class="rt-pre">${[30,60,90,120,180,300].map(s=>`<button onclick="rtStart(${s})">${msFmtDur(s)}</button>`).join('')}</div>${run?'<div class="rt-run"><button onclick="rtAdd(30)">+30s</button><button onclick="rtStop()">Stop</button></div>':''}</div>`:''}
+    <button class="rt-btn" onclick="rtToggle()" aria-label="Rest timer">⏱ <span id="rtLeft">${run?rtClock(rtLeft()):'Rest'}</span></button>`; }
+function rtClock(s){ return Math.floor(s/60)+':'+String(s%60).padStart(2,'0'); }
+function rtTick(){ if(!_rt.end) return; const s=rtLeft(), el=document.getElementById('rtLeft'); if(el) el.textContent=rtClock(s);
+  if(s<=0){ const late=Date.now()-_rt.end>5000; rtStop(); if(!late) rtBeep(); toast('⏱ Rest is up — next set.','good'); } }
+function rtBeep(){ try{ if(navigator.vibrate) navigator.vibrate([200,100,200]); }catch(e){}
+  try{ const c=_rt.ac; if(!c) return; [0,.3,.6].forEach(t=>{ const o=c.createOscillator(), g=c.createGain(); o.frequency.value=880; g.gain.value=.25; o.connect(g); g.connect(c.destination); o.start(c.currentTime+t); o.stop(c.currentTime+t+.18); }); }catch(e){} }
+window.rtToggle=()=>{ _rt.open=!_rt.open; rtPaint(); };
+window.rtStart=(s)=>{ try{ const AC=window.AudioContext||window.webkitAudioContext; if(AC){ _rt.ac=_rt.ac||new AC(); _rt.ac.resume(); } }catch(e){}   // sound must be unlocked by a tap (iPhone)
+  _rt.end=Date.now()+s*1000; _rt.open=false; rtSave(); clearInterval(_rt.iv); _rt.iv=setInterval(rtTick,250); rtPaint(); };
+window.rtAdd=(s)=>{ if(_rt.end){ _rt.end+=s*1000; rtSave(); rtPaint(); } };
+window.rtStop=()=>{ _rt.end=0; _rt.open=false; clearInterval(_rt.iv); _rt.iv=null; rtSave(); rtPaint(); };
 function wireLogging(){
   const root=document.getElementById('logRoot'); if(!root) return;
-  root.addEventListener('input', e=>{ const inp=e.target.closest('.cell'); if(!inp) return; const id=inp.closest('tr').dataset.set; logState[id][inp.dataset.f]=inp.value; if(inp.dataset.f==='miss') refreshRow(id); recompute(); alogTouch(id); });
-  root.addEventListener('change', e=>{ const c=e.target.closest('.chk'); if(!c) return; const id=c.closest('tr').dataset.set; logState[id].done=c.checked; recompute(); alogTouch(id); });
+  root.addEventListener('input', e=>{ const inp=e.target.closest('.cell'); if(!inp) return; const id=inp.closest('tr').dataset.set; logState[id][inp.dataset.f]= inp.dataset.f==='kg' ? wtRead(inp.value) : inp.value; if(inp.dataset.f==='miss') refreshRow(id); recompute(); alogTouch(id); });
+  root.addEventListener('change', e=>{ const cell=e.target.closest('.cell'); if(cell && (cell.dataset.f==='kg'||cell.dataset.f==='reps')) lgFillOffer(cell.closest('tr').dataset.set, cell.dataset.f);
+    const c=e.target.closest('.chk'); if(!c) return; const id=c.closest('tr').dataset.set; logState[id].done=c.checked; recompute(); alogTouch(id); });
   root.addEventListener('click', e=>{
     const tr=e.target.closest('tr[data-set]'); if(!tr) return; const id=tr.dataset.set; const st=logState[id];
     if(e.target.closest('.lg-lts')){ st.lights = st.lights===0?3:st.lights-1; refreshRow(id); recompute(); alogTouch(id); return; }
@@ -6116,6 +6186,7 @@ function bodyHeatSVG(view, sevMap, opts){
   const shapes=PAIN_REGIONS.filter(r=>r.view===view).map((r,i)=>{
     let sev=sevMap[r.key+'|'+r.side];
     if(sev==null && r.side!=='center'){ const b=sevMap[r.key+'|both']; if(b!=null) sev=b; } // a 'both' mark lights both sides
+    if(r.side==='center'){ ['left','right','both'].forEach(sd=>{ const b=sevMap[r.key+'|'+sd]; if(b!=null && (sev==null||b>sev)) sev=b; }); }   // one shape in the middle: show its worst side
     const col=painColor(sev);
     const fill=col?`--c:${col}`:'';
     const cls='bm-region'+(col?' on':'')+(ro?' ro':'');
@@ -6141,7 +6212,8 @@ function painEditor(){
   const s=painState.sel; const existing=painFindMark(s.key,s.side)||{};
   const sev=existing.severity!=null?existing.severity:(painState._pendSev!=null?painState._pendSev:0);
   const note=existing.note!=null?existing.note:(painState._pendNote||'');
-  const sides = s.side==='center' ? ['center','both'] : ['left','right','both'];
+  const mid = PAIN_REGIONS.some(r=>r.key===s.key && r.side==='center');   // by region, not by the side picked, so the choices don't change as you tap
+  const sides = mid ? ['left','center','right','both'] : ['left','right','both'];
   const sidePills=sides.map(sd=>`<button class="bm-side${s.side===sd?' on':''}" onclick="painSetSide('${sd}')">${SIDE_FULL[sd]}</button>`).join('');
   let dots=''; for(let v=0;v<=10;v++){ const c=v===0?'':painSevClass(v); dots+=`<button class="bm-dot ${c}${sev===v?' on':''}" onclick="painSetSev(${v})">${v}</button>`; }
   return `<div class="bm-editor" id="bmEditor">
@@ -7104,6 +7176,7 @@ function vbtLVSVG(reps, ex, metric){
   metric = metric || 'mean'; const fld = metric==='peak'?'peak_vel':'mean_vel';
   const byLoad={}; reps.forEach(r=>{ const v=r[fld]; if(r.load_kg==null||v==null) return; if(byLoad[r.load_kg]==null||v>byLoad[r.load_kg]) byLoad[r.load_kg]=v; });
   const pts=Object.keys(byLoad).map(l=>({x:+l,y:byLoad[l]})).sort((a,b)=>a.x-b.x);
+  if(!pts.length) return {svg:'<div class="note sub" style="padding:8px 0">These reps were saved without a weight, so there’s no load to chart. Open <b>Uploads</b> and tap <b>↻ re-read</b> on the file to pull the weights in.</div>', est:null};
   if(pts.length<3) return {svg:'<div class="note sub" style="padding:8px 0">Need a few different loads to build the profile.</div>', est:null};
   const showFit = metric==='mean';   // est-1RM only makes sense off avg velocity (squats/pulls)
   const reg=vbtReg(pts), mvt=vbtMvt(ex);
@@ -8688,7 +8761,7 @@ async function renderAthDash(){
     const profNote = isPeak ? 'Each dot is the fastest <b>peak</b> velocity hit at that load — speed off the floor / out of the bottom, not an est-1RM lift.' : 'Each dot is the fastest <b>average</b> velocity at that load; the dashed line extrapolates to the minimum-velocity threshold for an estimated 1RM.';
     const speedNote = isPeak ? 'Top <b>peak</b> velocity per session — track snap on the competition lifts.' : 'Top-set <b>average</b> velocity per session — when it dips at the same loads, that’s a fatigue / readiness signal.';
     vbtCard=`<div class="card">
-      <div style="display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:8px"><h2 style="margin:0">⚡ Velocity (VBT) — ${esc(dashState.vbtEx)}</h2><span style="display:flex;gap:8px;align-items:center">${sel}<span class="cbtn alt" onclick="cvOpenVelHistory('${viewId}')">Velocity vs plan →</span></span></div>
+      <div style="display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:8px"><h2 style="margin:0">⚡ Velocity (VBT) — ${esc(dashState.vbtEx)}</h2><span style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;min-width:0">${sel}<span class="cbtn alt" onclick="cvOpenVelHistory('${viewId}')">Velocity vs plan →</span></span></div>
       <div class="note" style="margin:2px 0 8px">${vreps.length} reps across ${exs.length} lift${exs.length>1?'s':''} from velocity uploads · tracking <b style="color:${isPeak?'#c08be8':'var(--accent2)'}">${mLbl}</b> for ${isPeak?'this lift':'squats &amp; pulls'}.</div>
       <div class="grid2">
         <div><div style="font-size:13px;font-weight:700;margin-bottom:4px">${profTitle}</div>${lv.svg}<div class="note">${profNote}</div></div>
@@ -9623,6 +9696,7 @@ function upRowsHTML(files, ath){
     const isCoach = upState.mode==='coach';   // coaches have full write on gym files (migrations 24 + 42)
     const canDelete = mine || isCoach;
     const canProcess = !f.processed && (k==='ovr'||k==='hawkin'||k==='sheet');
+    const canReread = f.processed && (k==='ovr'||k==='flex'||k==='metric');   // read it again after a parser fix (same-day reps are replaced, never doubled)
     const canArchive = upState.archiveOK && (isCoach || mine);
     const archBtn = !canArchive ? '' : (f.archived
       ? `<span class="up-dl" onclick="uploadArchive('${f.id}',false)" title="Restore">↩ restore</span>`
@@ -9632,6 +9706,7 @@ function upRowsHTML(files, ath){
       <div class="up-meta"><div class="up-name">${esc(f.file_name)}${tag}${proc}${archTag}</div>
         <div class="up-sub">${who?esc(who)+' · ':''}${fmtSize(f.size_bytes)} · ${relTime(f.created_at)}${f.note?' · '+esc(f.note):''}</div></div>
       ${canProcess?`<span class="up-dl" style="color:var(--accent)" onclick="processUpload('${f.id}')">⚡ process</span>`:''}
+      ${canReread?`<span class="up-dl" onclick="processUpload('${f.id}')" title="Read this file again and refresh its velocity data">↻ re-read</span>`:''}
       <span class="up-dl" onclick="uploadDownload('${f.id}')">download</span>
       ${archBtn}
       ${canDelete?`<span class="up-del" onclick="uploadDelete('${f.id}')" title="Remove">✕</span>`:''}
@@ -9729,6 +9804,31 @@ function vbtSourceFromName(n){ n=String(n||'').toLowerCase();
 function vbtHeaders(ws){ const j=XLSX.utils.sheet_to_json(ws,{header:1,range:0}); return (j[0]||[]).map(x=>String(x==null?'':x)); }
 function pick(row, names){ for(const n of names){ for(const k of Object.keys(row)){ if(k.toLowerCase().trim()===n.toLowerCase()){ return row[k]; } } }
   for(const n of names){ for(const k of Object.keys(row)){ if(k.toLowerCase().includes(n.toLowerCase())){ return row[k]; } } } return undefined; }
+// The weight on a rep. Brands label it differently — "Load (lb)", "Weight (lbs)", "Load" beside a "Unit" column,
+// or "225 lb" in the cell — so find the column, then the unit. A bare number with no unit anywhere comes back as
+// { raw } and the uploader is asked (OVR reps used to be saved with no weight at all).
+function vbtLoad(row){
+  const unitOf=t=>/\b(lbs?|pounds?)\b/i.test(t)?'lb':(/\b(kgs?|kilos?|kilograms?)\b/i.test(t)?'kg':null);
+  const words=k=>String(k).replace(/([a-z])([A-Z])/g,'$1 $2').replace(/[^a-z0-9%]+/gi,' ');
+  const keys=Object.keys(row).filter(k=>/\b(load|weight|resistance)\b/i.test(words(k)) && !/body|unit|1\s*rm|%|percent|max/i.test(k));
+  const unitKey=Object.keys(row).find(k=>/\bunits?\b/i.test(words(k)) && unitOf(String(row[k]==null?'':row[k])));
+  const out={ lb:null, kg:null, raw:null };
+  keys.forEach(k=>{ const v=vNum(row[k]); if(v==null) return;
+    const u=unitOf(words(k)) || unitOf(String(row[k]).replace(/(\d)([a-z])/i,'$1 $2')) || (unitKey?unitOf(String(row[unitKey])):null);
+    if(u){ if(out[u]==null) out[u]=v; } else if(out.raw==null) out.raw=v; });
+  if(out.lb!=null||out.kg!=null) out.raw=null;
+  return out;
+}
+function vbtSetLoad(rep, lb, kg){
+  if(lb==null && kg!=null) lb=kg/LB2KG;
+  if(kg==null && lb!=null) kg=lb*LB2KG;
+  rep.load_lb=lb!=null?Math.round(lb*100)/100:null; rep.load_kg=kg!=null?Math.round(kg*100)/100:null; }
+function vbtAskUnit(fileName, sample){ return new Promise(res=>{
+  const m=ovModal('vbtUnitModal', `<div class="ov-hd"><h2 style="margin:0">Pounds or kilos?</h2></div>
+    <p style="margin:8px 0 14px;line-height:1.45">${esc(fileName)} lists weights (like <b>${esc(sample)}</b>) without saying lb or kg. Which did you use?</p>
+    <div style="display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap"><button class="btn ghost" data-u="">Cancel</button><button class="btn blue" data-u="lb">Pounds (lb)</button><button class="btn blue" data-u="kg">Kilos (kg)</button></div>`);
+  const done=u=>{ m.style.display='none'; res(u||null); };
+  m.onclick=e=>{ const b=e.target.closest('[data-u]'); if(b) done(b.dataset.u); else if(e.target===m) done(null); }; }); }
 // normalize any supported VBT workbook -> array of rep objects
 function vbtParse(wb, source){
   source = source || detectVbtSource(wb);
@@ -9741,17 +9841,17 @@ function vbtParse(wb, source){
     const mv = vNum(pick(r,['Avg Velocity (m/s)','Mean Velocity','Avg Velocity','MPV (m/s)','Mean Velocity (m/s)','Velocity']));
     const pv = vNum(pick(r,['Peak Velocity (m/s)','Peak Velocity','Max Velocity']));
     if(!ex || !dt || (mv==null && pv==null)) return;
-    let loadLb=vNum(pick(r,['Load (lb)','Weight (lb)','Load lb'])), loadKg=vNum(pick(r,['Load (kg)','Weight (kg)','Load kg']));
-    if(loadLb==null && loadKg!=null) loadLb=loadKg/LB2KG;
-    if(loadKg==null && loadLb!=null) loadKg=loadLb*LB2KG;
+    const ld=vbtLoad(r), rawLoad=ld.raw;
     const romIn=vNum(pick(r,['ROM (in)'])); const romCm=romIn!=null?romIn*IN2CM:vNum(pick(r,['ROM (cm)']));
     const who = pick(r,['Athlete','Athlete Name','Name']);
-    reps.push({ source, exercise:String(ex).trim(), lift_date:dt, athlete_name: who!=null&&String(who).trim()?String(who).trim():null,
+    const rep={ source, exercise:String(ex).trim(), lift_date:dt, athlete_name: who!=null&&String(who).trim()?String(who).trim():null,
       set_no:vNum(pick(r,['Set #','Set'])), rep_no:vNum(pick(r,['Rep #','Rep'])),
-      load_lb:loadLb!=null?Math.round(loadLb*100)/100:null, load_kg:loadKg!=null?Math.round(loadKg*100)/100:null,
+      load_lb:null, load_kg:null,
       mean_vel:mv, peak_vel:pv,
       mean_power:vNum(pick(r,['Avg Power (W)','Mean Power'])), peak_power:vNum(pick(r,['Peak Power (W)','Peak Power'])),
-      rom_cm:romCm!=null?Math.round(romCm*10)/10:null, duration_s:vNum(pick(r,['Duration (s)','Duration'])) });
+      rom_cm:romCm!=null?Math.round(romCm*10)/10:null, duration_s:vNum(pick(r,['Duration (s)','Duration'])) };
+    vbtSetLoad(rep, ld.lb, ld.kg); if(rawLoad!=null) rep._raw=rawLoad;
+    reps.push(rep);
   });
   return { source, reps };
 }
@@ -9768,6 +9868,10 @@ window.processUpload=async(id)=>{
     const wb=XLSX.read(buf, { type:'array', cellDates:true });
     const { source, reps }=vbtParse(wb, detectVbtSource(wb) ? (vbtSourceFromName(f.file_name)||detectVbtSource(wb)) : null);
     if(!source || !reps.length){ set('var(--warn)','No velocity data recognized in that file. (Supported: OVR, GymAware Flex, Metric exports.)'); return; }
+    const noUnit=reps.filter(r=>r._raw!=null);
+    if(noUnit.length){ const u=await vbtAskUnit(f.file_name, String(noUnit[0]._raw)); if(!u){ set('var(--warn)','Not processed — pick lb or kg to finish.'); return; }
+      noUnit.forEach(r=>vbtSetLoad(r, u==='lb'?r._raw:null, u==='kg'?r._raw:null)); }
+    reps.forEach(r=>{ delete r._raw; });
     // OVR team exports (coach dashboard) carry many athletes in one file, named in the 'Athlete' column.
     // Route each rep to the matching profile instead of dumping everything on the uploader.
     const nrm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z ]/g,' ').replace(/\s+/g,' ').trim();
@@ -9797,7 +9901,7 @@ window.processUpload=async(id)=>{
     for(let i=0;i<payload.length;i+=300){ const ins=await sb.from('vbt_reps').insert(payload.slice(i,i+300));
       if(ins.error){
         let diag=''; try{ const rr=await sb.rpc('app_role'); const gg=await sb.rpc('app_gym_id');
-          diag=' · [you: role='+(rr.error?'err':JSON.stringify(rr.data))+', gym '+(gg.data===me_.gym_id?'matches':'MISMATCH (db='+JSON.stringify(gg.data)+' vs me='+JSON.stringify(me_.gym_id)+')')+', file owner='+JSON.stringify(athId)+']'; }catch(e){}
+          diag=' · [you: role='+(rr.error?'err':JSON.stringify(rr.data))+', gym '+(gg.data===me_.gym_id?'matches':'MISMATCH (db='+JSON.stringify(gg.data)+' vs me='+JSON.stringify(me_.gym_id)+')')+', file owner='+JSON.stringify(f.athlete_id)+']'; }catch(e){}
         set('var(--bad)','Save failed — '+ins.error.message+diag); return; }
     }
     const dates=[...new Set(payload.map(r=>r.lift_date))].sort();
@@ -9805,7 +9909,7 @@ window.processUpload=async(id)=>{
     const nAth=new Set(payload.map(r=>r.athlete_id)).size;
     const skipTxt=Object.keys(skipped).length?' · skipped (no app profile): '+Object.entries(skipped).map(([k,v])=>k+' '+v).join(', '):'';
     await sb.from('uploads').update({ processed:true, kind:source, matched_date:dates[dates.length-1] }).eq('id', id);
-    set('var(--good)','✓ Processed '+payload.length+' reps · '+(nAth>1?nAth+' athletes · ':'')+exs.length+' exercise'+(exs.length>1?'s':'')+' · '+dates.length+' day'+(dates.length>1?'s':'')+skipTxt);
+    set('var(--good)','✓ Processed '+payload.length+' reps · '+(nAth>1?nAth+' athletes · ':'')+exs.length+' exercise'+(exs.length>1?'s':'')+' · '+dates.length+' day'+(dates.length>1?'s':'')+skipTxt+(payload.every(r=>r.load_kg==null)?' · ⚠ no weights found in this file, so the load graph can’t use it':''));
     setTimeout(paintUploads, 900);
   }catch(e){ set('var(--bad)','Couldn’t read that file — '+(e.message||e)); }
 };
@@ -10061,13 +10165,13 @@ async function renderAthlete(selDate){
     curExercises.push({name:ex.name, exId:ex.id, setIds, acc:isAcc});
     { const tts=setIds.map(id=>{ const st=logState[id]; if(!st) return ''; if(st.targetText) return st.targetText; const r=st.targetReps, k=st.kg; return (r!=null&&r!==''?r:'')+(k!=null&&k!==''?(r!=null&&r!==''?' @ ':'')+k+' kg':''); }).filter(Boolean), n=setIds.length;
       const rx = !n ? 'For completion' : (tts.length===n && tts.every(t=>t===tts[0])) ? `${n} × ${tts[0]}` : `${n} set${n>1?'s':''}${tts.length?' · '+tts[0]+(tts[tts.length-1]!==tts[0]?' → '+tts[tts.length-1]:''):''}`;
-      swUnits[swUnits.length-1].items.push({ name:ex.name, exId:ex.id, rx }); }
+      swUnits[swUnits.length-1].items.push({ name:ex.name, exId:ex.id, rx:wtText(rx) }); }
     const isLast = exIdx===exs.length-1;
     body += `<div class="ex" data-exid="${ex.id}">
       <div class="av-head" onclick="athToggleEx(this)" title="Tap to roll up / expand this exercise"><span class="ex-caret">▾</span><span class="pill ${isAcc?'accessory':'primary'}">${esc(cat)}</span><span class="name">${esc(ex.name)}</span>${exDemoBtn(ex.name)}<span class="ex-prog" data-exprog="${ex.id}"></span>${isLast?'':`<button class="ex-next" title="Jump to the next exercise" onclick="event.stopPropagation();athNextEx(this)">next ↓</button>`}</div>
       <div class="ex-body">
       ${(ex.coach_note || (ex.cues&&ex.cues.length)) ? `<div class="av-note av-note-top"><span class="tag">Coach<br>notes</span><span>${(ex.cues&&ex.cues.length)?`<span class="cues" style="margin-bottom:5px;display:inline-flex">${ex.cues.map(c=>{const ix=c.indexOf('|');return `<span class="cuechip">${ix>-1?esc(c.slice(0,ix))+' ':''}<b>${esc(ix>-1?c.slice(ix+1):c)}</b></span>`;}).join('')}</span><br>`:''}${esc(ex.coach_note||'')}</span></div>` : ''}
-      ${(!setIds.length && ANOTES_READY) ? athCxHtml(ex.id) : `<div class="logwrap"><table class="logtable" data-ex="${ex.id}"><thead><tr><th>Set</th><th>Target</th><th>Reps</th><th>Weight</th><th>Miss</th><th>Lights</th><th>Effort</th><th>Video</th><th>Done</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
+      ${(!setIds.length && ANOTES_READY) ? athCxHtml(ex.id) : `<div class="logwrap"><table class="logtable" data-ex="${ex.id}"><thead><tr><th>Set</th><th>Target</th><th>Reps</th><th>Weight (${wtUnit()})</th><th>Miss</th><th>Lights</th><th>Effort</th><th>Video</th><th>Done</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
       <div class="ex-foot">${addSetReady?`<span class="lg-add" onclick="addSetRow('${ex.id}')">＋ Add set</span>`:''}<span class="lg-add lg-tickall" onclick="athMarkAllDone('${ex.id}')" title="Tick every set of this exercise done — tap again to clear">✓ Tick all done</span></div>`}
       ${ANOTES_READY?`<div class="av-exnote"><span class="av-exnote-ic">📝</span><input type="text" data-exnote="${ex.id}" placeholder="Your note on ${esc(ex.name)} — cue, how it felt…" value="${esc((curSession.athlete_notes.ex&&curSession.athlete_notes.ex[ex.id])||'')}" oninput="athNotesInput('ex','${ex.id}',this.value)"></div>`:''}
       </div>
@@ -10089,7 +10193,7 @@ async function renderAthlete(selDate){
       <div id="amvUI"></div>
       <div id="athBrief"></div>
       ${avTipHtml()}
-      <div class="av-fmt">${lgLaySwitch()}${avswSwitch()}</div>
+      <div class="av-fmt">${lgLaySwitch()}${avswSwitch()}${wtSwitch()}</div>
     </div>
     <div class="card av-weekcard">
       <div class="av-weekhd"><span class="av-weeklbl">Training week · <b>${weekLabel}</b>${athBlockLbl}</span><span class="av-weekprog">${doneN} / ${totN} sessions done</span>${athWkNav(mon)}</div>
@@ -10098,7 +10202,7 @@ async function renderAthlete(selDate){
     <div id="rkHost">${checkinCard()}</div>
     <div id="painHost"></div>
     ${dayList.length>1?`<div class="cw-stabs" style="margin:0 0 12px">${dayList.map(x=>`<button class="cw-stab${x.id===session.id?' on':''}" onclick="athSelectSess('${x.id}')">${esc(x.title||'Session')}</button>`).join('')}</div>`:''}
-    ${SW?avswShell(session, body, swEndCards()):`<div id="logRoot" class="lay-${lgLay()}">${body}</div>${swEndCards()}`}`;
+    ${SW?avswShell(session, body, swEndCards()):`<div id="logRoot" class="lay-${lgLay()} u-${wtUnit()}">${body}</div>${swEndCards()}`}`;
   function swEndCards(){ return `${ANOTES_READY?`<div class="card anotes-card">
       <label class="anotes-lbl" for="aNotesSession">📝 Session notes <span class="sub">— cues, how it felt, anything for your coach</span></label>
       <textarea id="aNotesSession" class="anotes-ta" rows="3" placeholder="e.g. Snatches felt fast today, low back tight on the cleans — cue was stay over the bar longer…" oninput="athNotesInput('s',null,this.value)">${esc(curSession.athlete_notes.s||'')}</textarea>
@@ -10110,7 +10214,7 @@ async function renderAthlete(selDate){
       ${ssRpeSummaryHtml()}
       <div class="savebar"><button class="btn" id="save" onclick="${SRPE_READY?'athDoneTraining()':'saveSession()'}">${SRPE_READY?'✓ Done training':'Submit session'}</button><span class="saved" id="savedmsg"></span><span class="saved alog-status" id="alogStatus"></span></div>
     </div>`; }
-  wireLogging();
+  wireLogging(); rtMount();
   if(SW) avswInit(session, swUnits);
   wireCheckin();
   recompute();
@@ -10240,7 +10344,7 @@ function avswShell(session, body, endCards){
   <div class="avsw-sess" id="avswSess">
     <div class="avsw-hdwrap"><div class="avsw-hd"><div class="avsw-hdtop"><button class="avsw-lnk" onclick="avswClose()">‹ Overview</button><span class="avsw-dt">${esc(fmtDate(session.session_date))}</span></div>
       <div class="avsw-ttl">${esc(session.title||'Training')}</div><div id="avswBar"></div></div></div>
-    <div id="logRoot" class="lay-${lgLay()} avsw-pages"><div class="avsw-page avsw-notepg" hidden></div>${body}<div class="avsw-page avsw-finpg">${endCards}</div></div>
+    <div id="logRoot" class="lay-${lgLay()} u-${wtUnit()} avsw-pages"><div class="avsw-page avsw-notepg" hidden></div>${body}<div class="avsw-page avsw-finpg">${endCards}</div></div>
     <div class="avsw-ftwrap"><div class="avsw-ft" id="avswFt"></div></div>
   </div>`; }
 function avswOvHtml(){
@@ -14095,7 +14199,7 @@ function mgPaint(){
       return `<label class="mg-row"><input type="checkbox" ${on?'checked':''} onchange="mgTick(${di},${ei},this.checked)"><span class="mg-from">${dl(d.dIso)}</span><span class="mg-nm">${esc(ex.name||'')}</span><span class="mg-sc">${esc(scheme(ex))}</span></label>`; }).join('')||`<div class="mg-row mg-na">${dl(d.dIso)} has no exercises yet.</div>`))).join('');
   const L='ABCDEFGHIJKLMNOP';
   const order=_mg.sel.map((x,i)=>{ const ex=mgExOf(x.di,x.ei)||{}; return `<div class="mg-row" draggable="true" ondragstart="_mgDrag=${i}" ondragover="event.preventDefault()" ondrop="mgDrop(${i})">
-      <span class="mg-l">${L[i]||'•'}</span><span class="mg-nm">${esc(ex.name||'')}</span><span class="mg-sc">${esc(scheme(ex))} · from ${dl(_mg.days[x.di].dIso)}</span>
+      <span class="mg-l">${avswLetter(i)}</span><span class="mg-nm">${esc(ex.name||'')}</span><span class="mg-sc">${esc(scheme(ex))} · from ${dl(_mg.days[x.di].dIso)}</span>
       <button class="mg-mv" onclick="mgMove(${i},-1)" ${i?'':'disabled'}>▲</button><button class="mg-mv" onclick="mgMove(${i},1)" ${i<_mg.sel.length-1?'':'disabled'}>▼</button></div>`; }).join('');
   const n=(cw.roster||[]).filter(a=>schedGets(schedOf(a), [..._mg.tags])).length;
   b.innerHTML=`
@@ -14377,9 +14481,8 @@ function cwWeekRowHtml(off, todayStr){
       const badges=`<div class="cwd-badges">${cwBadge(volMain||'—','main vol',volTitle)}${cwBadge(st.ari?Math.round(st.ari):'—','ari')}${cwBadge(rdy!=null?rdy.toFixed(1):'—','rdy')}${cwBadge(srpe!=null?srpe:'—','sRPE', !tm&&srpe!=null?`${s.session_minutes} min × ${s.session_rpe} effort${s.session_minutes>WKM_SRPE_LONG?' — ⚠ over 3 hours, check the time':''}`:(tm?'team average':''))}</div>`;
       let body;
       if(detailed){
-        const L='ABCDEFGHIJKLMN';
         body = `<div class="cwd-exlist">${exList.map((ex,i)=>{ const sc=cwFmtScheme(ex);
-          return `<div class="cwd-ex"><span class="cwd-exl">${L[i]||'•'}</span><div class="cwd-exb"><div class="cwd-exn">${esc(ex.name||'')}</div>${sc?`<div class="cwd-exs">${esc(sc)}</div>`:''}</div></div>`;
+          return `<div class="cwd-ex"><span class="cwd-exl">${avswLetter(i)}</span><div class="cwd-exb"><div class="cwd-exn">${esc(ex.name||'')}</div>${sc?`<div class="cwd-exs">${esc(sc)}</div>`:''}</div></div>`;
         }).join('')}</div>`;
       } else {
         const names=exList.map(e=>e.name).filter(Boolean);
@@ -14391,12 +14494,12 @@ function cwWeekRowHtml(off, todayStr){
           +(TD_READY?`<span class="sch-tags">${TEAM_SCHEDS.map(t=>{ const on=!s.team_tags||!s.team_tags.length||s.team_tags.includes(t);
                return `<span class="sch-tag t${t}${on?'':' off'}" title="${on?'Goes to':'Not for'} ${t}× athletes — tap to ${on?'drop':'add'}" onclick="event.stopPropagation();cwTeamTag('${dIso}','${s.id}','${t}')">${t}×</span>`; }).join('')}</span>`:'')
           +(s._teamCustomN?`<span class="cwd-dchip" style="color:var(--accent2);background:rgba(56,160,255,.10)" title="Changed just for ${s._teamCustomN} athlete${s._teamCustomN===1?'':'s'} — team saves leave ${s._teamCustomN===1?'it':'them'} alone">${s._teamCustomN} own</span>`:'')
-                      : (draft?'<span class="cwd-dchip">draft</span>':'');
+                      : (draft?'<span class="cwd-dchip">draft</span>':'<span class="cwd-dchip live">published</span>');
       const click = tm ? `cwTeamEdit('${dIso}','${s.id}')` : `cwOpenSess('${dIso}','${s.id}')`;
       const logged = tm ? '' : ((cw.logsBySess[s.id]||[]).length ? ' data-logged="1"' : '');
       const tdata = tm ? ` data-team="${s._teamCount||1}" data-title="${esc(s.title||'Training')}"` : '';
       return `<div class="cwd-sess ${draft?'draft':'pub'}" onclick="${click}" data-sid="${s.id}" data-date="${dIso}"${logged}${tdata}>
-        <div class="cwd-st">${esc(s.title||'Training')}${chip}</div>
+        <div class="cwd-st" title="${esc(s.title||'Training')}">${esc(s.title||'Training')}</div><div class="cwd-chips">${chip}</div>
         ${badges}${body}</div>`;
     }).join('') || `<div class="cwd-rest">Rest day</div>`;
     const add = tm ? `<div class="cwd-add" onclick="cwTeamAddSess('${dIso}',this)" title="Creates this day for every athlete on ${esc(cw.team.name)} and opens it for writing">＋ session</div>`
