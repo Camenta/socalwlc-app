@@ -505,6 +505,10 @@
   .lg-fill button.x{flex:none;width:42px;background:var(--panel2);border-color:var(--line);color:var(--muted)}
   #restT{position:fixed;left:12px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:70}
   body:not(:has(#logRoot)) #restT:not(.run),body:has(.avsw-sess:not(.open)) #restT:not(.run){display:none}
+  /* Scroll layout: kg/lb rides beside the timer. Swipe has it in the session header instead. */
+  #restT .avsw-navsw{margin-left:8px;vertical-align:middle;border-radius:999px;border-color:var(--accent2);box-shadow:0 4px 16px rgba(0,0,0,.45)}
+  #restT .avsw-navsw button{padding:10px 13px}
+  body:not(:has(#logRoot)) #restT .avsw-navsw,body:has(.avsw-sess) #restT .avsw-navsw{display:none}
   .rt-btn{background:var(--panel2);border:1px solid var(--accent2);color:var(--text);border-radius:999px;padding:10px 15px;font:inherit;font-size:14px;font-weight:800;cursor:pointer;box-shadow:0 4px 16px rgba(0,0,0,.45);font-variant-numeric:tabular-nums}
   #restT.run .rt-btn{background:var(--accent2);color:#fff;font-size:18px}
   .rt-pop{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:8px;width:228px;box-shadow:0 8px 28px rgba(0,0,0,.55)}
@@ -5742,7 +5746,8 @@ function wtUnit(){ try{ return localStorage.getItem('wlc_unit')==='lb'?'lb':'kg'
 function wtShow(kg){ if(kg===''||kg==null) return ''; if(wtUnit()==='kg') return kg; const n=parseFloat(kg); return isNaN(n)?'':Math.round(n/LB2KG*10)/10; }
 function wtRead(v){ if(wtUnit()==='kg') return v; const n=parseFloat(String(v).replace(',','.')); return isNaN(n)?'':Math.round(n*LB2KG*100)/100; }
 function wtText(t){ t=String(t==null?'':t); return wtUnit()==='kg'?t:t.replace(/(\d+(?:\.\d+)?)(\s*)kg\b/g,(m,n)=>wtShow(n)+' lb'); }
-window.wtSetUnit=(u)=>{ try{ localStorage.setItem('wlc_unit',u); }catch(e){} renderAthlete(athSelDate); };
+window.wtSetUnit=async(u)=>{ if(u===wtUnit()) return; try{ localStorage.setItem('wlc_unit',u); }catch(e){}
+  const y=window.scrollY; await renderAthlete(athSelDate); window.scrollTo(0,y); };   // stay on the set being logged
 function wtSwitch(){ const u=wtUnit(); return `<span class="avsw-navsw" title="Show and type weights in kilos or pounds — your coach always sees kg">${['kg','lb'].map(x=>`<button class="${u===x?'on':''}" onclick="wtSetUnit('${x}')">${x}</button>`).join('')}</span>`; }
 function tgHtml(t){ const sp=tgSplit(t), a=wtText(sp[0]), b=wtText(sp[1]); t=wtText(t); return `<span class="tg-desk">${esc(t)}</span><span class="tg-mob${a.length>16?' long':''}"><b>${esc(a)}</b>${b?`<small>${esc(b)}</small>`:''}</span>`; }
 function lgChips(st){ const c=[];
@@ -5914,7 +5919,7 @@ function rtLeft(){ return Math.max(0, Math.ceil((_rt.end-Date.now())/1000)); }
 function rtPaint(){ const h=document.getElementById('restT'); if(!h) return; const run=!!_rt.end;
   h.classList.toggle('run',run);
   h.innerHTML=`${_rt.open?`<div class="rt-pop"><div class="rt-hd">Rest timer</div><div class="rt-pre">${[30,60,90,120,180,300].map(s=>`<button onclick="rtStart(${s})">${msFmtDur(s)}</button>`).join('')}</div>${run?'<div class="rt-run"><button onclick="rtAdd(30)">+30s</button><button onclick="rtStop()">Stop</button></div>':''}</div>`:''}
-    <button class="rt-btn" onclick="rtToggle()" aria-label="Rest timer">⏱ <span id="rtLeft">${run?rtClock(rtLeft()):'Rest'}</span></button>`; }
+    <button class="rt-btn" onclick="rtToggle()" aria-label="Rest timer">⏱ <span id="rtLeft">${run?rtClock(rtLeft()):'Rest'}</span></button>${wtSwitch()}`; }
 function rtClock(s){ return Math.floor(s/60)+':'+String(s%60).padStart(2,'0'); }
 function rtTick(){ if(!_rt.end) return; const s=rtLeft(), el=document.getElementById('rtLeft'); if(el) el.textContent=rtClock(s);
   if(s<=0){ const late=Date.now()-_rt.end>5000; rtStop(); if(!late) rtBeep(); toast('⏱ Rest is up — next set.','good'); } }
@@ -10342,7 +10347,7 @@ function avswPageOfEx(exId){ const ps=avswPages(); if(exId==='fin') return ps.le
 function avswShell(session, body, endCards){
   return `<div class="card avsw-ov" id="avswOv"></div>
   <div class="avsw-sess" id="avswSess">
-    <div class="avsw-hdwrap"><div class="avsw-hd"><div class="avsw-hdtop"><button class="avsw-lnk" onclick="avswClose()">‹ Overview</button><span class="avsw-dt">${esc(fmtDate(session.session_date))}</span></div>
+    <div class="avsw-hdwrap"><div class="avsw-hd"><div class="avsw-hdtop"><button class="avsw-lnk" onclick="avswClose()">‹ Overview</button><span class="avsw-dt">${esc(fmtDate(session.session_date))}</span>${wtSwitch()}</div>
       <div class="avsw-ttl">${esc(session.title||'Training')}</div><div id="avswBar"></div></div></div>
     <div id="logRoot" class="lay-${lgLay()} u-${wtUnit()} avsw-pages"><div class="avsw-page avsw-notepg" hidden></div>${body}<div class="avsw-page avsw-finpg">${endCards}</div></div>
     <div class="avsw-ftwrap"><div class="avsw-ft" id="avswFt"></div></div>
